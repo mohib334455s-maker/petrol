@@ -210,6 +210,30 @@ export function LoginForm() {
                   </span>
                 ) : null}
               </button>
+
+              <div className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-secondary)] px-3 py-3 text-center">
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  {tx('حساب دمو برای تست کامل', 'Demo account for full testing')}
+                </p>
+                <p className="mt-1 font-mono text-xs text-[var(--text-secondary)]" dir="ltr">
+                  turkman / aria1234
+                </p>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setUsername('turkman');
+                    setPassword('aria1234');
+                    window.setTimeout(() => {
+                      const form = document.querySelector('form');
+                      form?.requestSubmit();
+                    }, 0);
+                  }}
+                  className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent-soft)]"
+                >
+                  {tx('ورود سریع دمو (ادمین هر دو شرکت)', 'Quick demo sign-in (admin, both companies)')}
+                </button>
+              </div>
             </form>
           </div>
 

@@ -27,6 +27,17 @@ npm run dev
 |------------|-----|
 | `turkman` | `aria1234` |
 
+حالت **دمو** به‌صورت پیش‌فرض فعال است (`DEMO_AUTH=true`). روی Vercel هم این متغیرها را بگذارید:
+
+```
+DEMO_AUTH=true
+NEXT_PUBLIC_DEMO_AUTH=true
+ALLOW_LOCAL_DEMO_FALLBACK=true
+NEXT_PUBLIC_ALLOW_LOCAL_DEMO_FALLBACK=true
+```
+
+با این تنظیمات اگر دیتابیس خطا بدهد، عملیات از مسیر محلی ادامه می‌یابد تا بتوانید همه بخش‌ها را تست کنید.
+
 ## ویژگی‌ها
 
 - دو شرکت: آزیا آریا لمتید و ترکمن پترولیم

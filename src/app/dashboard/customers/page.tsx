@@ -30,7 +30,8 @@ import {
   createCustomer,
   fetchCustomers,
 } from '@/lib/api/master-data-client';
-import { SERVER_UNAVAILABLE_MSG } from '@/lib/runtime-flags';
+import { emptyGoods, type CustomerRecord } from '@/lib/demo-data';
+import { SERVER_UNAVAILABLE_MSG, canFallbackToLocalStore } from '@/lib/runtime-flags';
 import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 import { CompanyCreatePicker, resolveCreateTargets, type CreateCompanyTarget } from '@/components/shared/company-create-picker';
 import { Dialog } from '@/components/ui/dialog';
@@ -67,6 +68,7 @@ export default function CustomersPage() {
   const searchParams = useSearchParams();
   const storedCustomers = useOpsStore((s) => s.customers);
   const cacheCustomersFromApi = useOpsStore((s) => s.cacheCustomersFromApi);
+  const setCustomers = useOpsStore((s) => s.setCustomers);
   const saleOrders = useOpsStore((s) => s.saleOrders);
   const saleDeliveries = useOpsStore((s) => s.saleDeliveries);
   const salesInvoices = useOpsStore((s) => s.salesInvoices);
@@ -158,6 +160,7 @@ export default function CustomersPage() {
     setBusy(true);
     const targets = resolveCreateTargets(createTarget);
     let lastError = '';
+    let usedLocal = false;
     for (const companyKey of targets) {
       const res = await createCustomer({
         companyKey,
@@ -167,10 +170,36 @@ export default function CustomersPage() {
         address: draft.address.trim(),
         creditLimit: Number(draft.creditLimit) || 0,
       });
-      if (!res.ok) {
-        lastError = res.error || SERVER_UNAVAILABLE_MSG;
-        break;
+      if (res.ok) continue;
+      if (canFallbackToLocalStore()) {
+        const nextId =
+          (Array.isArray(storedCustomers) ? storedCustomers : []).reduce(
+            (m, c) => Math.max(m, Number(c.id) || 0),
+            0
+          ) + 1;
+        const row: CustomerRecord = {
+          id: nextId,
+          code: draft.code.trim() || `C-${nextId}`,
+          name: draft.name.trim(),
+          phone: draft.phone.trim(),
+          address: draft.address.trim(),
+          creditLimit: Number(draft.creditLimit) || 0,
+          status: 'active',
+          lastTxn: '—',
+          companies: {
+            arya: { cashBalance: 0, goods: emptyGoods() },
+            turkmen: { cashBalance: 0, goods: emptyGoods() },
+          },
+        };
+        // Stamp active company books via cashBalance key presence only; company filter uses list scope.
+        void companyKey;
+        setCustomers([row, ...(Array.isArray(storedCustomers) ? storedCustomers : [])]);
+        usedLocal = true;
+        lastError = '';
+        continue;
       }
+      lastError = res.error || SERVER_UNAVAILABLE_MSG;
+      break;
     }
     setBusy(false);
     if (lastError) {
@@ -180,7 +209,7 @@ export default function CustomersPage() {
     setCreateOpen(false);
     setDraft({ name: '', code: '', phone: '', address: '', creditLimit: '0' });
     setCreateTarget(company);
-    void reloadCustomers();
+    if (!usedLocal) void reloadCustomers();
   };
 
   return (

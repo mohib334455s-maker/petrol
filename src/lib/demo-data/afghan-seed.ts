@@ -13,6 +13,7 @@ import type { SaleOrder, SaleDelivery } from '@/lib/sales-flow';
 import type { ExpenseEntry } from '@/lib/expense-ledger';
 import type { BusinessTransaction } from '@/lib/transactions/types';
 import type { ContractPayment } from '@/lib/contract-payments';
+import { canFallbackToLocalStore } from '@/lib/runtime-flags';
 
 export const DEMO_SEED_VERSION = 3;
 
@@ -1439,12 +1440,20 @@ export function buildAfghanDemoSeed(): DemoSeedBundle {
 }
 
 export function shouldApplyDemoSeed(
-  _persisted: {
+  persisted: {
     demoSeedVersion?: number;
     contracts?: unknown[];
     suppliers?: unknown[];
+    customers?: unknown[];
   } | null | undefined
 ): boolean {
-  /** Production: never inject demo bundle into persisted ops store. */
-  return false;
+  if (!canFallbackToLocalStore()) return false;
+  if (!persisted) return true;
+  const contracts = Array.isArray(persisted.contracts) ? persisted.contracts : [];
+  const suppliers = Array.isArray(persisted.suppliers) ? persisted.suppliers : [];
+  const customers = Array.isArray(persisted.customers) ? persisted.customers : [];
+  const empty = contracts.length === 0 && suppliers.length === 0 && customers.length === 0;
+  if (!empty) return false;
+  const ver = Number(persisted.demoSeedVersion || 0);
+  return ver < DEMO_SEED_VERSION;
 }

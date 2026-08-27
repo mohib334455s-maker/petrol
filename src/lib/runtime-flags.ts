@@ -1,15 +1,26 @@
 import type { Locale } from './i18n/messages';
+import { isDemoModeEnabled } from '@/lib/demo-auth';
 
 const TRUTHY = new Set(['true', '1', 'yes', 'on']);
+const FALSY = new Set(['false', '0', 'no', 'off']);
 
-/** Production default: false. Only explicit true enables localStorage fallback. */
+/**
+ * When true, journal/master-data can continue via ops-store if API/DB fails.
+ * Defaults to ON whenever demo mode is enabled.
+ */
 export function canFallbackToLocalStore(): boolean {
-  const flag =
+  const flag = (
     (typeof process !== 'undefined' &&
       (process.env.NEXT_PUBLIC_ALLOW_LOCAL_DEMO_FALLBACK ||
         process.env.ALLOW_LOCAL_DEMO_FALLBACK)) ||
-    '';
-  return TRUTHY.has(String(flag).trim().toLowerCase());
+    ''
+  )
+    .toString()
+    .trim()
+    .toLowerCase();
+  if (TRUTHY.has(flag)) return true;
+  if (FALSY.has(flag)) return false;
+  return isDemoModeEnabled();
 }
 
 export type RuntimeFlagMessage = 'serverUnavailable' | 'serverRequired';
@@ -75,6 +86,8 @@ export function isApiUnavailableError(error?: string): boolean {
     error.includes('503') ||
     error.includes('PostgreSQL') ||
     error.toLowerCase().includes('network') ||
-    error.toLowerCase().includes('fetch')
+    error.toLowerCase().includes('fetch') ||
+    error.includes('یافت نشد') ||
+    error.includes('پیکربندی')
   );
 }

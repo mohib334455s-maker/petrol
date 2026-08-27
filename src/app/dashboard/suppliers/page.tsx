@@ -31,7 +31,7 @@ import { balanceClass, cn, formatCurrency } from '@/lib/utils';
 import Link from 'next/link';
 import { createSupplier, fetchSuppliers, archiveSupplier } from '@/lib/api/master-data-client';
 import { pgSupplierToRecord } from '@/lib/master-data-mappers';
-import { SERVER_UNAVAILABLE_MSG } from '@/lib/runtime-flags';
+import { SERVER_UNAVAILABLE_MSG, canFallbackToLocalStore } from '@/lib/runtime-flags';
 import { CompanyCreatePicker, resolveCreateTargets, type CreateCompanyTarget } from '@/components/shared/company-create-picker';
 import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
@@ -343,6 +343,7 @@ export default function SuppliersPage() {
                 setBusy(true);
                 const targets = resolveCreateTargets(createTarget);
                 let lastError = '';
+                let usedLocal = false;
                 for (const companyKey of targets) {
                   const res = await createSupplier({
                     companyKey,
@@ -351,10 +352,31 @@ export default function SuppliersPage() {
                     country: draft.country || 'افغانستان',
                     phone: draft.phone.trim(),
                   });
-                  if (!res.ok) {
-                    lastError = res.error || SERVER_UNAVAILABLE_MSG;
-                    break;
+                  if (res.ok) {
+                    if (res.data?.item) cacheSuppliersFromApi([res.data.item]);
+                    continue;
                   }
+                  if (canFallbackToLocalStore()) {
+                    const list = Array.isArray(rows) ? rows : [];
+                    const nextId = list.reduce((m, s) => Math.max(m, Number(s.id) || 0), 0) + 1;
+                    const row: SupplierRecord = {
+                      id: nextId,
+                      code: draft.code.trim() || `S-${nextId}`,
+                      name: draft.name.trim(),
+                      country: draft.country || 'افغانستان',
+                      phone: draft.phone.trim(),
+                      cashBalance: 0,
+                      lastTxn: '—',
+                      goods: emptyGoods(),
+                    };
+                    void companyKey;
+                    setSuppliers([row, ...list]);
+                    usedLocal = true;
+                    lastError = '';
+                    continue;
+                  }
+                  lastError = res.error || SERVER_UNAVAILABLE_MSG;
+                  break;
                 }
                 setBusy(false);
                 if (lastError) {
@@ -364,7 +386,7 @@ export default function SuppliersPage() {
                 setCreateOpen(false);
                 setDraft({ name: '', code: '', country: '', phone: '' });
                 setCreateTarget(company);
-                void reloadSuppliers();
+                if (!usedLocal) void reloadSuppliers();
               }}
             >
               {t('save')}

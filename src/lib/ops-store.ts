@@ -12,6 +12,7 @@ import type {
   SupplierRecord,
 } from '@/lib/demo-data';
 import { emptyGoods } from '@/lib/demo-data';
+import { buildAfghanDemoSeed, shouldApplyDemoSeed } from '@/lib/demo-data/afghan-seed';
 import {
   pgBankToOpsRow,
   pgCustomerToRecord,
@@ -962,13 +963,21 @@ export const useOpsStore = create<OpsState>()(
       },
       setCustomers: (customers) => set({ customers }),
       cacheCustomersFromApi: (rows) =>
-        set(() => ({
-          customers: rows.map(pgCustomerToRecord),
-        })),
+        set((s) => {
+          const mapped = rows.map(pgCustomerToRecord);
+          if (!mapped.length) return s;
+          const byId = new Map(s.customers.map((c) => [c.id, c]));
+          for (const row of mapped) byId.set(row.id, { ...byId.get(row.id), ...row });
+          return { customers: Array.from(byId.values()) };
+        }),
       cacheSuppliersFromApi: (rows) =>
-        set(() => ({
-          suppliers: rows.map(pgSupplierToRecord),
-        })),
+        set((s) => {
+          const mapped = rows.map(pgSupplierToRecord);
+          if (!mapped.length) return s;
+          const byId = new Map(s.suppliers.map((x) => [x.id, x]));
+          for (const row of mapped) byId.set(row.id, { ...byId.get(row.id), ...row });
+          return { suppliers: Array.from(byId.values()) };
+        }),
       cacheWarehousesFromApi: (rows, companyKey) =>
         set((s) => {
           const mapped = rows.map((r) => pgWarehouseToEntity(r, companyKey));
@@ -2608,7 +2617,7 @@ export const useOpsStore = create<OpsState>()(
           journal: asArr(listsRaw.journal ?? (current.lists as { journal?: unknown })?.journal),
         };
 
-        return {
+        const normalized = {
           ...current,
           ...p,
           purchaseOrders: asArr<OpsState['purchaseOrders'][number]>(p.purchaseOrders).map((o) => ({
@@ -2626,20 +2635,20 @@ export const useOpsStore = create<OpsState>()(
             receivedQty: c.receivedQty ?? c.qty,
             isGoodsReceipt: c.isGoodsReceipt ?? true,
           })),
-          saleOrders: asArr(p.saleOrders),
-          saleDeliveries: asArr(p.saleDeliveries),
-          salesInvoices: asArr(p.salesInvoices),
-          warehouseTransfers: asArr(p.warehouseTransfers),
-          attachments: asArr(p.attachments),
-          auditLog: asArr(p.auditLog),
-          approvals: asArr(p.approvals),
+          saleOrders: asArr<OpsState['saleOrders'][number]>(p.saleOrders),
+          saleDeliveries: asArr<OpsState['saleDeliveries'][number]>(p.saleDeliveries),
+          salesInvoices: asArr<OpsState['salesInvoices'][number]>(p.salesInvoices),
+          warehouseTransfers: asArr<OpsState['warehouseTransfers'][number]>(p.warehouseTransfers),
+          attachments: asArr<OpsState['attachments'][number]>(p.attachments),
+          auditLog: asArr<OpsState['auditLog'][number]>(p.auditLog),
+          approvals: asArr<OpsState['approvals'][number]>(p.approvals),
           warehouseEntities: asArr<OpsState['warehouseEntities'][number]>(p.warehouseEntities).map((w) => ({
             ...w,
             capacityUnit: w.capacityUnit || 'تن',
             port: w.port || w.location || '',
             notes: w.notes || '',
           })),
-          ports: asArr(p.ports),
+          ports: asArr<OpsState['ports'][number]>(p.ports),
           stockLots: asArr<OpsState['stockLots'][number]>(p.stockLots).map((l) => ({
             ...l,
             qtyOriginal: l.qtyOriginal ?? l.qty ?? 0,
@@ -2660,28 +2669,56 @@ export const useOpsStore = create<OpsState>()(
             status: normalizeWagonStatus(w.status),
           })),
           customerLedgers: asObj(p.customerLedgers) as OpsState['customerLedgers'],
-          customerGoodsLots: asArr(p.customerGoodsLots),
-          goodsResales: asArr(p.goodsResales),
-          expenseAccounts: asArr(p.expenseAccounts),
-          expenseEntries: asArr(p.expenseEntries),
-          storageCashEntries: asArr(p.storageCashEntries),
-          storageGoodsMoves: asArr(p.storageGoodsMoves),
-          wagonRentStays: asArr(p.wagonRentStays),
-          exchangeTxns: asArr(p.exchangeTxns),
-          contractPayments: asArr(p.contractPayments),
-          businessTransactions: asArr(p.businessTransactions),
+          customerGoodsLots: asArr<OpsState['customerGoodsLots'][number]>(p.customerGoodsLots),
+          goodsResales: asArr<OpsState['goodsResales'][number]>(p.goodsResales),
+          expenseAccounts: asArr<OpsState['expenseAccounts'][number]>(p.expenseAccounts),
+          expenseEntries: asArr<OpsState['expenseEntries'][number]>(p.expenseEntries),
+          storageCashEntries: asArr<OpsState['storageCashEntries'][number]>(p.storageCashEntries),
+          storageGoodsMoves: asArr<OpsState['storageGoodsMoves'][number]>(p.storageGoodsMoves),
+          wagonRentStays: asArr<OpsState['wagonRentStays'][number]>(p.wagonRentStays),
+          exchangeTxns: asArr<OpsState['exchangeTxns'][number]>(p.exchangeTxns),
+          contractPayments: asArr<OpsState['contractPayments'][number]>(p.contractPayments),
+          businessTransactions: asArr<OpsState['businessTransactions'][number]>(p.businessTransactions),
           documentSequences: asObj(p.documentSequences) as OpsState['documentSequences'],
           supplierLedgers: asObj(p.supplierLedgers) as OpsState['supplierLedgers'],
           contracts: asArr<OpsState['contracts'][number]>(p.contracts).map((c) => ({
             ...c,
             paidAmount: Number(c.paidAmount || 0),
           })),
-          customers: asArr(p.customers),
-          suppliers: asArr(p.suppliers),
-          representatives: asArr(p.representatives),
+          customers: asArr<OpsState['customers'][number]>(p.customers),
+          suppliers: asArr<OpsState['suppliers'][number]>(p.suppliers),
+          representatives: asArr<OpsState['representatives'][number]>(p.representatives),
           lists: lists as OpsState['lists'],
           crud: asObj(p.crud) as OpsState['crud'],
-        };
+        } as OpsState;
+
+        if (shouldApplyDemoSeed(p)) {
+          const seed = buildAfghanDemoSeed();
+          return {
+            ...normalized,
+            suppliers: seed.suppliers,
+            customers: seed.customers,
+            representatives: seed.representatives as OpsState['representatives'],
+            contracts: seed.contracts,
+            lists: { ...(normalized.lists as Record<string, unknown>), ...seed.lists } as OpsState['lists'],
+            warehouseEntities: seed.warehouseEntities,
+            ports: seed.ports,
+            wagons: seed.wagons,
+            stockLots: seed.stockLots,
+            purchaseOrders: seed.purchaseOrders,
+            companyPurchases: seed.companyPurchases,
+            purchaseInvoices: seed.purchaseInvoices,
+            saleOrders: seed.saleOrders,
+            saleDeliveries: seed.saleDeliveries,
+            expenseEntries: seed.expenseEntries,
+            contractPayments: seed.contractPayments,
+            businessTransactions: seed.businessTransactions,
+            supplierLedgers: seed.supplierLedgers as OpsState['supplierLedgers'],
+            customerLedgers: seed.customerLedgers as OpsState['customerLedgers'],
+          };
+        }
+
+        return normalized;
       },
     }
   )

@@ -139,12 +139,14 @@ export async function POST(request: Request) {
       });
     };
 
+    // Built-in demo admin always works (testing + Vercel without PG users).
+    if (demoUser) {
+      const net = checkUserNetwork(demoUser.role);
+      if (net && !net.ok) return networkDenied(net.reason);
+      return loginSuccessResponse(demoUser, request);
+    }
+
     if (isDemoAuth()) {
-      if (demoUser) {
-        const net = checkUserNetwork(demoUser.role);
-        if (net && !net.ok) return networkDenied(net.reason);
-        return loginSuccessResponse(demoUser, request);
-      }
       const roleUser = findDemoUser(loginId, password);
       if (roleUser) {
         const net = checkUserNetwork(roleUser.role);
@@ -206,11 +208,6 @@ export async function POST(request: Request) {
       );
     } catch (dbError) {
       console.error('Database login failed:', dbError);
-      if (demoUser) {
-        const net = checkUserNetwork(demoUser.role);
-        if (net && !net.ok) return networkDenied(net.reason);
-        return loginSuccessResponse(demoUser, request);
-      }
       return NextResponse.json(
         { code: 'INVALID_CREDENTIALS', messageFa: 'نام کاربری یا رمز عبور نادرست است', messageEn: 'Invalid username or password', error: 'نام کاربری یا رمز عبور نادرست است' },
         { status: 401 }
