@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-sm text-slate-500">…</div>}>
+    <Suspense fallback={<div className="bg-[var(--background)] p-8 text-center text-sm text-[var(--text-muted)]">…</div>}>
       <LoginForm />
     </Suspense>
   );

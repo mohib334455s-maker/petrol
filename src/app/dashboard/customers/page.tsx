@@ -1,13 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Phone, Plus, Search, Users, Wallet, Boxes, AlertTriangle } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -17,437 +15,395 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
+import { ModuleSettingsButton } from '@/components/settings/module-settings-button';
+import { ColumnConfigurator } from '@/components/settings/column-configurator';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
-import { RecordActions } from '@/components/shared/record-actions';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
+import { CompanyScopeNotice } from '@/components/shared/company-scope-notice';
 import { Dialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { BrandDocumentHeader } from '@/components/brand/company-logo';
 import { useCompanyStore } from '@/lib/company-store';
-import { emptyGoods, goodsValue, products, sumGoods, type CustomerRecord } from '@/lib/demo-data';
+import { emptyGoods, type CustomerRecord } from '@/lib/demo-data';
 import { useOpsStore } from '@/lib/ops-store';
+import { useBusinessRulesStore } from '@/lib/business-rules';
+import { buildCustomerList, type CreditStatus } from '@/lib/customer-360';
 import { useI18n } from '@/lib/i18n/store';
 import { balanceClass, cn, formatCurrency, formatNumber } from '@/lib/utils';
+import {
+  createCustomer,
+  fetchCustomers,
+} from '@/lib/api/master-data-client';
+import { pgCustomerToRecord } from '@/lib/master-data-mappers';
+import { SERVER_UNAVAILABLE_MSG } from '@/lib/runtime-flags';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
-type Customer = CustomerRecord;
+function statusBadge(s: CreditStatus, tx: (fa: string, en: string) => string) {
+  const map: Record<CreditStatus, { label: string; className: string }> = {
+    good: { label: tx('عادی', 'Good'), className: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
+    attention: {
+      label: tx('توجه', 'Attention'),
+      className: 'border-amber-200 bg-amber-50 text-amber-900',
+    },
+    overdue: {
+      label: tx('سررسید گذشته', 'Overdue'),
+      className: 'border-orange-200 bg-orange-50 text-orange-900',
+    },
+    blocked: {
+      label: tx('مسدود', 'Blocked'),
+      className: 'border-rose-200 bg-rose-50 text-rose-900',
+    },
+  };
+  const m = map[s];
+  return (
+    <span className={cn('rounded-lg border px-2 py-0.5 text-[11px] font-semibold', m.className)}>
+      {m.label}
+    </span>
+  );
+}
 
 export default function CustomersPage() {
   const { t, tx } = useI18n();
   const { company } = useCompanyStore();
+  const recognition = useBusinessRulesStore((s) => s.receivableRecognition);
   const searchParams = useSearchParams();
   const storedCustomers = useOpsStore((s) => s.customers);
-  const setCustomers = useOpsStore((s) => s.setCustomers);
+  const cacheCustomersFromApi = useOpsStore((s) => s.cacheCustomersFromApi);
+  const saleOrders = useOpsStore((s) => s.saleOrders);
+  const saleDeliveries = useOpsStore((s) => s.saleDeliveries);
+  const salesInvoices = useOpsStore((s) => s.salesInvoices);
+  const customerGoodsLots = useOpsStore((s) => s.customerGoodsLots);
+  const goodsResales = useOpsStore((s) => s.goodsResales);
+  const businessTransactions = useOpsStore((s) => s.businessTransactions);
+
   const [query, setQuery] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [draft, setDraft] = useState({ name: '', code: '', phone: '', creditLimit: '0' });
-  const rows = storedCustomers;
+  const [statusFilter, setStatusFilter] = useState<'all' | CreditStatus>('all');
+  const [createOpen, setCreateOpen] = useState(searchParams.get('new') === '1');
+  const [busy, setBusy] = useState(false);
+  const [listError, setListError] = useState('');
+  const [draft, setDraft] = useState({
+    name: '',
+    code: '',
+    phone: '',
+    address: '',
+    creditLimit: '0',
+  });
+
+  const reloadCustomers = useCallback(async (search?: string) => {
+    const res = await fetchCustomers({
+      companyKey: company,
+      pageSize: 100,
+      search: search || undefined,
+    });
+    if (res.ok) {
+      cacheCustomersFromApi(res.data.items);
+      setListError('');
+    } else if (res.offline) {
+      setListError(SERVER_UNAVAILABLE_MSG);
+    }
+  }, [company, cacheCustomersFromApi]);
 
   useEffect(() => {
-    if (searchParams.get('new') === '1') setCreateOpen(true);
-  }, [searchParams]);
+    const t = window.setTimeout(() => {
+      void reloadCustomers(query.trim() || undefined);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [query, reloadCustomers]);
 
-  const mapped = useMemo(() => {
-    return rows
-      .map((c) => {
-        const aryaCash = c.companies.arya.cashBalance;
-        const turkCash = c.companies.turkmen.cashBalance;
-        const cash =
-          company === 'arya'
-            ? aryaCash
-            : company === 'turkmen'
-              ? turkCash
-              : aryaCash + turkCash;
-        const goods =
-          company === 'arya'
-            ? c.companies.arya.goods
-            : company === 'turkmen'
-              ? c.companies.turkmen.goods
-              : sumGoods(c.companies.arya.goods, c.companies.turkmen.goods);
-        const goodsVal = goodsValue(goods);
-        return { ...c, cash, goods, goodsVal };
-      })
-      .filter((c) => {
-        const q = query.trim().toLowerCase();
-        if (!q) return true;
-        return (
-          c.name.toLowerCase().includes(q) ||
-          c.code.toLowerCase().includes(q) ||
-          c.phone.includes(q)
-        );
-      });
-  }, [rows, company, query]);
+  const rows = useMemo(() => {
+    const all = buildCustomerList({
+      customers: storedCustomers,
+      saleOrders,
+      saleDeliveries,
+      salesInvoices,
+      customerGoodsLots,
+      goodsResales,
+      businessTransactions,
+      company,
+      recognition,
+    });
+    const q = query.trim().toLowerCase();
+    return all.filter((c) => {
+      if (statusFilter !== 'all' && c.creditStatus !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.code.toLowerCase().includes(q) ||
+        c.phone.includes(q) ||
+        (c.address || '').toLowerCase().includes(q)
+      );
+    });
+  }, [
+    storedCustomers,
+    saleOrders,
+    saleDeliveries,
+    salesInvoices,
+    customerGoodsLots,
+    goodsResales,
+    businessTransactions,
+    company,
+    recognition,
+    query,
+    statusFilter,
+  ]);
 
-  const colSpan = 7 + products.length;
-  const totalCash = mapped.reduce((s, c) => s + c.cash, 0);
-  const totalGoods = mapped.reduce((s, c) => s + c.goodsVal, 0);
-  const debtors = mapped.filter((c) => c.cash < 0);
-  const totalDebt = debtors.reduce((s, c) => s + Math.abs(c.cash), 0);
+  const kpi = {
+    total: rows.length,
+    withRecv: rows.filter((r) => r.receivable > 0.01).length,
+    overdue: rows.filter((r) => r.creditStatus === 'overdue' || r.creditStatus === 'blocked').length,
+    withGoods: rows.filter((r) => r.goodsRemainingQty > 0.0001).length,
+  };
+
+  const saveCustomer = async () => {
+    if (!draft.name.trim()) return;
+    setBusy(true);
+    const res = await createCustomer({
+      companyKey: company,
+      name: draft.name.trim(),
+      code: draft.code.trim() || undefined,
+      phone: draft.phone.trim(),
+      address: draft.address.trim(),
+      creditLimit: Number(draft.creditLimit) || 0,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      window.alert(res.error || SERVER_UNAVAILABLE_MSG);
+      return;
+    }
+    const row = pgCustomerToRecord(res.data.item);
+    cacheCustomersFromApi([res.data.item]);
+    setCreateOpen(false);
+    setDraft({ name: '', code: '', phone: '', address: '', creditLimit: '0' });
+    void reloadCustomers();
+  };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <BrandDocumentHeader
-        company={company}
-        title={t('pageCustomers')}
-        subtitle={tx(
-          'لیست مشتریان — بیلانس، حساب نقدی، حساب جنسی، بدهکاری',
-          'Customer list — cash, goods balances and receivables'
-        )}
-      />
-
+    <PageShell>
       <PageHeader
         title={t('pageCustomers')}
         description={tx(
-          'لیست مشتریان — بیلانس، حساب نقدی، حساب جنسی، مقدار هر نوع کالا، وضعیت حساب',
-          'Customers — cash balance, goods account, product quantities and status'
+          'فهرست اصلی مشتریان — وضعیت کلی نقدی و جنسی',
+          'Master customer list — cash & goods position at a glance'
         )}
         actions={
           <>
+            <ModuleSettingsButton module="customers" />
+            <ColumnConfigurator
+              module="customers"
+              defaults={[
+                { key: 'name', label: tx('نام', 'Name'), visible: true },
+                { key: 'code', label: tx('کد', 'Code'), visible: true },
+                { key: 'phone', label: tx('تماس', 'Phone'), visible: true },
+                { key: 'receivable', label: tx('طلب نقدی', 'Receivable'), visible: true },
+                { key: 'goodsVal', label: tx('ارزش جنس', 'Goods value'), visible: true },
+                { key: 'status', label: tx('وضعیت', 'Status'), visible: true },
+              ]}
+            />
             <ExportButtons
               filename="customers"
               title={tx('لیست مشتریان', 'Customers')}
               columns={[
-                { key: 'name', label: tx('نام مشتری', 'Customer name') },
+                { key: 'name', label: tx('نام', 'Name') },
                 { key: 'code', label: tx('کد', 'Code') },
                 { key: 'phone', label: tx('تماس', 'Phone') },
-                { key: 'cash', label: tx('بیلانس نقدی', 'Cash balance') },
-                { key: 'goodsVal', label: tx('ارزش حساب جنسی', 'Goods value') },
-                ...products.map((p) => ({ key: p.code, label: p.name })),
-                { key: 'lastTxn', label: tx('آخرین معامله', 'Last transaction') },
+                { key: 'receivable', label: tx('طلب نقدی', 'Receivable') },
+                { key: 'goodsVal', label: tx('ارزش جنس', 'Goods value') },
                 { key: 'status', label: tx('وضعیت', 'Status') },
               ]}
-              rows={mapped.map((c) => ({
+              rows={rows.map((c) => ({
                 name: c.name,
                 code: c.code,
                 phone: c.phone,
-                cash: c.cash,
-                goodsVal: c.goodsVal,
-                ...Object.fromEntries(products.map((p) => [p.code, c.goods[p.code] ?? 0])),
-                lastTxn: c.lastTxn,
-                status: c.status,
+                receivable: c.receivable,
+                goodsVal: c.goodsRemainingValue,
+                status: c.creditStatus,
               }))}
             />
-            <CompanySwitcher />
-            <Link href="/dashboard/customers/receivables-matrix">
-              <Button variant="outline">ماتریس بدهکاری</Button>
-            </Link>
-            <Link href="/dashboard/customers/summary">
-              <Button variant="outline">خلاصه دو شرکت</Button>
-            </Link>
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="ml-2 h-4 w-4" />
-              مشتری جدید
+            <Button className="rounded-xl" onClick={() => setCreateOpen(true)}>
+              <Plus className="ms-1 h-4 w-4" />
+              {tx('مشتری جدید', 'Add customer')}
             </Button>
           </>
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-2 sm:grid-cols-4">
         {[
-          { label: 'تعداد مشتریان', value: String(mapped.length), icon: Users, tone: 'bg-violet-50 text-violet-600' },
-          { label: 'جمع بیلانس نقدی', value: formatCurrency(totalCash), icon: Wallet, tone: 'bg-sky-50 text-sky-600', valueClass: balanceClass(totalCash) },
-          { label: 'ارزش حساب جنسی', value: formatCurrency(totalGoods), icon: Boxes, tone: 'bg-teal-50 text-teal-600' },
-          { label: 'مشتریان بدهکار', value: String(debtors.length), icon: AlertTriangle, tone: 'bg-rose-50 text-rose-600' },
-          { label: 'جمع بدهکاری', value: formatCurrency(totalDebt), icon: Wallet, tone: 'bg-red-50 text-red-600' },
-        ].map((k) => {
-          const Icon = k.icon;
-          return (
-            <Card key={k.label} className="rounded-[22px] border-slate-100 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
-              <CardContent className="flex items-center gap-3 p-4">
-                <span className={cn('flex h-11 w-11 items-center justify-center rounded-2xl', k.tone)}>
-                  <Icon className="h-5 w-5" strokeWidth={1.7} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs text-slate-500">{k.label}</p>
-                  <p className={cn('mt-0.5 truncate text-lg font-bold num text-slate-900', k.valueClass)}>
-                    {k.value}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
+          { label: tx('کل مشتریان', 'Customers'), value: kpi.total },
+          { label: tx('با طلب نقدی', 'With receivable'), value: kpi.withRecv },
+          { label: tx('سررسید / ریسک', 'Overdue / risk'), value: kpi.overdue },
+          { label: tx('با جنس نزد شرکت', 'With goods'), value: kpi.withGoods },
+        ].map((k) => (
+          <div
+            key={k.label}
+            className="rounded-xl border border-[var(--border)] bg-[var(--card-bg)] px-3 py-2.5"
+          >
+            <p className="text-[11px] text-[var(--text-muted)]">{k.label}</p>
+            <p className="mt-0.5 text-lg font-bold tabular-nums">{k.value}</p>
+          </div>
+        ))}
       </div>
 
-      <Card className="overflow-hidden rounded-[22px] border-slate-100 shadow-[0_8px_30px_rgba(15,23,42,0.045)]">
-        <CardHeader className="flex-col gap-3 space-y-0 border-b border-slate-100 bg-slate-50/40 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="text-base">لیست مشتریان</CardTitle>
-            <p className="mt-0.5 text-xs text-slate-500">پروفایل، بیلانس و وضعیت حساب هر مشتری</p>
-          </div>
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              placeholder="جستجوی نام یا کد..."
-              className="h-10 rounded-xl border-slate-200 bg-white pr-9"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-        </CardHeader>
-        <CardContent className="px-0 pb-4 lg:pb-0">
-          <ResponsiveData
-            table={
-              <div className="table-scroll">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>نام مشتری</TableHead>
-                <TableHead>تماس</TableHead>
-                <TableHead>بیلانس / حساب نقدی</TableHead>
-                <TableHead>ارزش حساب جنسی</TableHead>
-                {products.map((p) => (
-                  <TableHead key={p.code}>
-                    {p.name} ({p.unit})
-                  </TableHead>
-                ))}
-                <TableHead>وضعیت حساب</TableHead>
-                <TableHead>آخرین معامله</TableHead>
-                <TableHead className="text-center">عملیات</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {mapped.length === 0 ? (
-                <TableEmpty colSpan={colSpan + 1} message="هنوز مشتری ثبت نشده است" />
-              ) : (
-                mapped.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-400 to-teal-600 text-sm font-bold text-white shadow-sm shadow-teal-200">
-                          {c.name.slice(0, 1)}
-                        </div>
-                        <div>
-                          <Link href={`/dashboard/customers/${c.id}`} className="font-semibold text-slate-900 hover:text-teal-700">
+      <TableToolbar
+        title={tx('فهرست مشتریان', 'Customer list')}
+        count={rows.length}
+        search={<div className="relative min-w-[200px] flex-1 sm:w-72">
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+          <Input
+            className="rounded-xl ps-9"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={tx('نام، کد، تلفن…', 'Name, code, phone…')}
+          />
+        </div>}
+        filters={<select
+          className="h-10 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+        >
+          <option value="all">{tx('همه وضعیت‌ها', 'All statuses')}</option>
+          <option value="good">{tx('عادی', 'Good')}</option>
+          <option value="attention">{tx('توجه', 'Attention')}</option>
+          <option value="overdue">{tx('سررسید گذشته', 'Overdue')}</option>
+          <option value="blocked">{tx('مسدود', 'Blocked')}</option>
+        </select>}
+      />
+
+      <SectionCard padding="none" className="overflow-hidden">
+        <ResponsiveData
+          table={
+            <div className="table-scroll">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{tx('نام', 'Name')}</TableHead>
+                    <TableHead>{tx('کد', 'Code')}</TableHead>
+                    <TableHead>{tx('تلفن', 'Phone')}</TableHead>
+                    <TableHead className="text-end">{tx('مانده نقدی / طلب', 'Cash / receivable')}</TableHead>
+                    <TableHead className="text-end">{tx('ارزش جنس باقی', 'Goods value')}</TableHead>
+                    <TableHead>{tx('آخرین پرداخت', 'Last payment')}</TableHead>
+                    <TableHead>{tx('وضعیت', 'Status')}</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.length === 0 ? (
+                    <TableEmpty
+                      colSpan={8}
+                      message={tx('مشتری‌ای یافت نشد', 'No customers found')}
+                    />
+                  ) : (
+                    rows.map((c) => (
+                      <TableRow key={c.id}>
+                        <TableCell className="font-semibold">
+                          <Link
+                            href={`/dashboard/customers/${c.id}`}
+                            className="text-[var(--accent)] hover:underline"
+                          >
                             {c.name}
                           </Link>
-                          <p className="text-xs text-slate-500 num">{c.code}</p>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <span className="inline-flex items-center gap-1.5 text-sm text-slate-600 num">
-                        <Phone className="h-3.5 w-3.5 text-slate-400" />
-                        {c.phone}
-                      </span>
-                    </TableCell>
-                    <TableCell className={`num font-semibold ${balanceClass(c.cash)}`}>
-                      {formatCurrency(c.cash)}
-                    </TableCell>
-                    <TableCell className="num">{formatCurrency(c.goodsVal)}</TableCell>
-                    {products.map((p) => (
-                      <TableCell key={p.code} className="num">
-                        {formatNumber(c.goods[p.code] ?? 0, 0)}
-                      </TableCell>
-                    ))}
-                    <TableCell>
-                      <Badge variant={c.cash < 0 ? 'danger' : c.status === 'warning' ? 'warning' : 'success'}>
-                        {c.cash < 0 ? 'بدهکار' : c.status === 'warning' ? 'هشدار اعتبار' : 'بستانکار / فعال'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="num">{c.lastTxn}</TableCell>
-                    <TableCell>
-                      <RecordActions
-                        title="مشتری"
-                        detailHref={`/dashboard/customers/${c.id}`}
-                        row={{
-                          name: c.name,
-                          code: c.code,
-                          phone: c.phone,
-                          creditLimit: c.creditLimit,
-                          lastTxn: c.lastTxn,
-                          status: c.status,
-                        }}
-                        fields={[
-                          { key: 'name', label: 'نام' },
-                          { key: 'code', label: 'کد' },
-                          { key: 'phone', label: 'تلفن' },
-                          { key: 'creditLimit', label: 'سقف اعتبار' },
-                          { key: 'lastTxn', label: 'آخرین معامله' },
-                          { key: 'status', label: 'وضعیت' },
-                        ]}
-                        onSave={(next) => {
-                          setCustomers(
-                          rows.map((r) =>
-                              r.id === c.id
-                                ? {
-                                    ...r,
-                                    name: String(next.name ?? r.name),
-                                    code: String(next.code ?? r.code),
-                                    phone: String(next.phone ?? r.phone),
-                                    creditLimit: Number(next.creditLimit ?? r.creditLimit),
-                                    lastTxn: String(next.lastTxn ?? r.lastTxn),
-                                    status: String(next.status ?? r.status) as Customer['status'],
-                                  }
-                                : r
-                            )
-                          );
-                        }}
-                        onDelete={() => setCustomers(rows.filter((r) => r.id !== c.id))}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-              </div>
-            }
-            cards={
-              mapped.length === 0 ? (
-                <p className="py-10 text-center text-sm text-slate-500">هنوز مشتری ثبت نشده است</p>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{c.code}</TableCell>
+                        <TableCell className="text-sm">{c.phone || '—'}</TableCell>
+                        <TableCell
+                          className={cn('text-end tabular-nums font-semibold', balanceClass(-c.receivable || c.cashPosition))}
+                        >
+                          {c.receivable > 0.01
+                            ? formatCurrency(c.receivable)
+                            : formatCurrency(Math.abs(c.cashPosition))}
+                        </TableCell>
+                        <TableCell className="text-end tabular-nums">
+                          {formatCurrency(c.goodsRemainingValue)}
+                          <span className="ms-1 text-[10px] text-[var(--text-muted)]">
+                            ({formatNumber(c.goodsRemainingQty, 1)})
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-xs text-[var(--text-muted)]">
+                          {c.lastPayment || '—'}
+                        </TableCell>
+                        <TableCell>{statusBadge(c.creditStatus, tx)}</TableCell>
+                        <TableCell>
+                          <Link href={`/dashboard/customers/${c.id}`}>
+                            <Button size="sm" variant="outline" className="rounded-lg">
+                              {tx('پروفایل', 'Profile')}
+                            </Button>
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          }
+          cards={
+            <div className="space-y-2 p-3">
+              {rows.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[var(--text-muted)]">
+                  {tx('مشتری‌ای یافت نشد', 'No customers found')}
+                </p>
               ) : (
-                mapped.map((c) => (
+                rows.map((c) => (
                   <MobileRecordCard
                     key={c.id}
-                    title={c.name}
-                    subtitle={`${c.code} · ${c.phone}`}
-                    badge={
-                      <Badge variant={c.cash < 0 ? 'danger' : c.status === 'warning' ? 'warning' : 'success'}>
-                        {c.cash < 0 ? 'بدهکار' : c.status === 'warning' ? 'هشدار اعتبار' : 'بستانکار'}
-                      </Badge>
+                    title={
+                      <Link href={`/dashboard/customers/${c.id}`} className="hover:underline">
+                        {c.name}
+                      </Link>
                     }
+                    subtitle={c.code}
                     metrics={[
-                      {
-                        label: 'بیلانس نقدی',
-                        value: (
-                          <span className={balanceClass(c.cash)}>{formatCurrency(c.cash)}</span>
-                        ),
-                      },
-                      { label: 'حساب جنسی', value: formatCurrency(c.goodsVal) },
-                      { label: 'آخرین معامله', value: c.lastTxn },
-                      { label: 'سقف اعتبار', value: formatCurrency(c.creditLimit) },
+                      { label: tx('طلب', 'Receivable'), value: formatCurrency(c.receivable) },
+                      { label: tx('جنس', 'Goods'), value: formatCurrency(c.goodsRemainingValue) },
                     ]}
-                    extra={products.map((p) => (
-                      <ExtraRow
-                        key={p.code}
-                        label={`${p.name} (${p.unit})`}
-                        value={formatNumber(c.goods[p.code] ?? 0, 0)}
-                      />
-                    ))}
+                    extra={<div>{statusBadge(c.creditStatus, tx)}</div>}
                     footer={
-                      <RecordActions
-                        layout="buttons"
-                        title="مشتری"
-                        detailHref={`/dashboard/customers/${c.id}`}
-                        row={{
-                          name: c.name,
-                          code: c.code,
-                          phone: c.phone,
-                          creditLimit: c.creditLimit,
-                          lastTxn: c.lastTxn,
-                          status: c.status,
-                        }}
-                        fields={[
-                          { key: 'name', label: 'نام' },
-                          { key: 'code', label: 'کد' },
-                          { key: 'phone', label: 'تلفن' },
-                          { key: 'creditLimit', label: 'سقف اعتبار' },
-                          { key: 'lastTxn', label: 'آخرین معامله' },
-                          { key: 'status', label: 'وضعیت' },
-                        ]}
-                        onSave={(next) => {
-                          setCustomers(
-                          rows.map((r) =>
-                              r.id === c.id
-                                ? {
-                                    ...r,
-                                    name: String(next.name ?? r.name),
-                                    code: String(next.code ?? r.code),
-                                    phone: String(next.phone ?? r.phone),
-                                    creditLimit: Number(next.creditLimit ?? r.creditLimit),
-                                    lastTxn: String(next.lastTxn ?? r.lastTxn),
-                                    status: String(next.status ?? r.status) as Customer['status'],
-                                  }
-                                : r
-                            )
-                          );
-                        }}
-                        onDelete={() => setCustomers(rows.filter((r) => r.id !== c.id))}
-                      />
+                      <Link href={`/dashboard/customers/${c.id}`}>
+                        <Button size="sm" variant="outline" className="rounded-lg">
+                          {tx('پروفایل', 'Profile')}
+                        </Button>
+                      </Link>
                     }
                   />
                 ))
-              )
-            }
-          />
-        </CardContent>
-      </Card>
+              )}
+            </div>
+          }
+        />
+      </SectionCard>
 
-      <Dialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="مشتری جدید"
-        size="md"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
-              انصراف
-            </Button>
-            <Button
-              onClick={() => {
-                const id = rows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
-                setCustomers([
-                  {
-                    id,
-                    code: draft.code || `CUST-${String(id).padStart(3, '0')}`,
-                    name: draft.name,
-                    phone: draft.phone,
-                    creditLimit: Number(draft.creditLimit) || 0,
-                    status: 'active',
-                    lastTxn: '-',
-                    companies: {
-                      arya: { cashBalance: 0, goods: emptyGoods() },
-                      turkmen: { cashBalance: 0, goods: emptyGoods() },
-                    },
-                  },
-                  ...rows,
-                ]);
-                setCreateOpen(false);
-                setDraft({ name: '', code: '', phone: '', creditLimit: '0' });
-              }}
-            >
-              ذخیره
-            </Button>
-          </>
-        }
-      >
-        <div className="grid gap-3">
+      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title={tx('مشتری جدید', 'New customer')}>
+        <div className="space-y-3">
+          <CompanyScopeNotice showSwitcher={false} />
           <div>
-            <Label>نام *</Label>
-            <Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />
+            <Label>{tx('نام', 'Name')}</Label>
+            <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </div>
           <div>
-            <Label>کد</Label>
-            <Input
-              value={draft.code}
-              onChange={(e) => setDraft((d) => ({ ...d, code: e.target.value }))}
-              dir="ltr"
-              className="text-left"
-            />
+            <Label>{tx('کد', 'Code')}</Label>
+            <Input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
           </div>
           <div>
-            <Label>تلفن</Label>
-            <Input
-              value={draft.phone}
-              onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))}
-              dir="ltr"
-              className="text-left"
-            />
+            <Label>{tx('تلفن', 'Phone')}</Label>
+            <Input value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
           </div>
           <div>
-            <Label>سقف اعتبار</Label>
+            <Label>{tx('آدرس', 'Address')}</Label>
+            <Input value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />
+          </div>
+          <div>
+            <Label>{tx('سقف اعتبار', 'Credit limit')}</Label>
             <Input
-              type="number"
+              inputMode="decimal"
               value={draft.creditLimit}
-              onChange={(e) => setDraft((d) => ({ ...d, creditLimit: e.target.value }))}
-              dir="ltr"
-              className="text-left"
+              onChange={(e) => setDraft({ ...draft, creditLimit: e.target.value })}
             />
           </div>
+          <Button className="w-full rounded-xl" onClick={saveCustomer}>
+            {tx('ثبت', 'Save')}
+          </Button>
         </div>
       </Dialog>
-    </div>
+    </PageShell>
   );
 }

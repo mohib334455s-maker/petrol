@@ -24,6 +24,7 @@ import {
 } from '@/lib/activity-store';
 import { useI18n } from '@/lib/i18n/store';
 import { canManageUsers, useAuthStore } from '@/lib/auth-store';
+import { SmartAlertsPanel } from '@/components/ops/smart-alerts-panel';
 
 function actionMeta(action: ActivityAction, locale: 'fa' | 'en') {
   const map = {
@@ -58,7 +59,7 @@ function actionMeta(action: ActivityAction, locale: 'fa' | 'en') {
 
 function formatWhen(iso: string, locale: 'fa' | 'en') {
   try {
-    return new Date(iso).toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-GB');
+    return new Date(iso).toLocaleString(locale === 'fa' ? 'fa-AF' : 'en-GB');
   } catch {
     return iso;
   }
@@ -67,10 +68,10 @@ function formatWhen(iso: string, locale: 'fa' | 'en') {
 function noteTitle(n: ActivityNote, locale: 'fa' | 'en') {
   const action = actionMeta(n.action, locale).label;
   const entity = locale === 'en' ? n.entityLabelEn : n.entityLabelFa;
-  const module = locale === 'en' ? n.moduleEn : n.moduleFa;
+  const moduleLabel = locale === 'en' ? n.moduleEn : n.moduleFa;
   return locale === 'en'
-    ? `${action}: ${entity} «${n.entityName}» · ${module}`
-    : `${action}: ${entity} «${n.entityName}» · ${module}`;
+    ? `${action}: ${entity} «${n.entityName}» · ${moduleLabel}`
+    : `${action}: ${entity} «${n.entityName}» · ${moduleLabel}`;
 }
 
 function noteBody(n: ActivityNote, locale: 'fa' | 'en') {
@@ -131,6 +132,8 @@ export default function NotificationsPage() {
         }
       />
 
+      <SmartAlertsPanel />
+
       {items.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
@@ -167,7 +170,7 @@ export default function NotificationsPage() {
                 }}
               >
                 <CardContent className="flex items-start gap-3 p-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-50 text-teal-700">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-secondary)] text-teal-700">
                     {n.action === 'delete' ? (
                       <TriangleAlert className="h-5 w-5 text-rose-600" />
                     ) : (

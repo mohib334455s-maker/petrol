@@ -7,12 +7,12 @@ export async function GET(request: NextRequest) {
     const token = request.cookies.get('auth-token')?.value;
 
     if (!token) {
-      return NextResponse.json({ error: 'غیرمجاز' }, { status: 401 });
+      return NextResponse.json({ code: 'UNAUTHORIZED', messageFa: 'غیرمجاز', messageEn: 'Unauthorized', error: 'غیرمجاز' }, { status: 401 });
     }
 
     const payload = verifyToken(token);
     if (!payload) {
-      return NextResponse.json({ error: 'توکن نامعتبر' }, { status: 401 });
+      return NextResponse.json({ code: 'INVALID_TOKEN', messageFa: 'توکن نامعتبر', messageEn: 'Invalid token', error: 'توکن نامعتبر' }, { status: 401 });
     }
 
     if (isDemoAuth()) {
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
           email: payload.email,
           fullName:
             payload.userId === 1
-              ? 'مدیر ترکمن'
+              ? ({ fa: 'مدیر ترکمن', en: 'Turkman Administrator' }).fa
               : payload.email,
           role: payload.role ?? 'user',
           companyAccess: payload.companyAccess ?? (payload.role === 'admin' ? 'both' : 'arya'),
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
       });
 
       if (!user || !user.isActive) {
-        return NextResponse.json({ error: 'کاربر یافت نشد' }, { status: 404 });
+        return NextResponse.json({ code: 'USER_NOT_FOUND', messageFa: 'کاربر یافت نشد', messageEn: 'User not found', error: 'کاربر یافت نشد' }, { status: 404 });
       }
 
       return NextResponse.json({
@@ -66,7 +66,12 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Get user error:', error);
     return NextResponse.json(
-      { error: 'خطا در دریافت اطلاعات کاربر' },
+      {
+        code: 'USER_LOOKUP_FAILED',
+        messageFa: 'خطا در دریافت اطلاعات کاربر',
+        messageEn: 'Failed to retrieve user information',
+        error: ({ fa: 'خطا در دریافت اطلاعات کاربر', en: 'Failed to retrieve user information' }).fa,
+      },
       { status: 500 }
     );
   }

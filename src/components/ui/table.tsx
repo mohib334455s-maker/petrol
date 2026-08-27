@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-/** Dense RTL tables — fixed layout keeps headers aligned with cells */
+/** Token-based RTL-safe data table with 44–48px rows. */
 export function Table({
   className,
   ...props
@@ -9,7 +9,7 @@ export function Table({
   return (
     <table
       className={cn(
-        'w-full table-fixed caption-bottom border-collapse text-[11px] leading-snug sm:text-xs',
+        'w-full table-fixed caption-bottom border-collapse text-xs leading-snug',
         className
       )}
       {...props}
@@ -21,7 +21,12 @@ export function TableHeader({
   className,
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('bg-slate-50 border-b', className)} {...props} />;
+  return (
+    <thead
+      className={cn('border-b border-[var(--border)] bg-[var(--table-header)]', className)}
+      {...props}
+    />
+  );
 }
 
 export function TableBody({
@@ -40,7 +45,7 @@ export function TableRow({
   return (
     <tr
       className={cn(
-        'border-b border-slate-100 even:bg-slate-50/35 transition-colors hover:bg-teal-50/50',
+        'h-11 border-b border-[var(--border-subtle)] transition-colors even:bg-[var(--table-row-alt)] hover:bg-[var(--table-row-hover)]',
         className
       )}
       {...props}
@@ -55,7 +60,7 @@ export function TableHead({
   return (
     <th
       className={cn(
-        'h-9 whitespace-nowrap px-2 text-center align-middle text-[10px] font-bold text-slate-600 sm:px-3 sm:text-[11px]',
+        'h-11 whitespace-nowrap px-3 text-start align-middle text-[11px] font-semibold text-[var(--text-secondary)]',
         className
       )}
       {...props}
@@ -70,7 +75,7 @@ export function TableCell({
   return (
     <td
       className={cn(
-        'px-2 py-2 text-center align-middle text-slate-800 sm:px-3',
+        'px-3 py-2.5 text-start align-middle text-[var(--text-primary)]',
         className
       )}
       {...props}

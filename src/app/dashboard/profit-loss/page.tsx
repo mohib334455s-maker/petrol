@@ -1,7 +1,8 @@
 'use client';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { useMemo } from 'react';
+import Link from 'next/link';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -12,318 +13,238 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import {
-  calculateProfitLoss,
-  demoProfitLossRows,
-  sumDomesticExpenses,
-  sumForeignExpenses,
-} from '@/lib/calculations/profit-loss';
-import { balanceClass, formatCurrency, formatNumber } from '@/lib/utils';
+import { MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
+import { TableEmpty } from '@/components/shared/table-empty';
+import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import { useI18n } from '@/lib/i18n/store';
 import { useAuthStore } from '@/lib/auth-store';
-import { canViewProfitLoss, isContractOpenForExpenses, usePermissionsStore } from '@/lib/permissions';
+import { canViewProfitLoss, usePermissionsStore } from '@/lib/permissions';
 import { useOpsStore } from '@/lib/ops-store';
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { buildContractPnL } from '@/lib/pnl-engine';
+import { balanceClass, formatCurrency, formatNumber } from '@/lib/utils';
+import type { OpsRow } from '@/lib/ops-store';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
+
+const EMPTY_PARTIES: OpsRow[] = [];
 
 export default function ProfitLossPage() {
   const { t, tx } = useI18n();
   const role = useAuthStore((s) => s.role);
   const allowed = usePermissionsStore((s) => s.profitLossRoles);
+  const { company } = useCompanyStore();
   const contracts = useOpsStore((s) => s.contracts);
+  const parties = useOpsStore((s) => s.lists.parties ?? EMPTY_PARTIES);
+  const wagons = useOpsStore((s) => s.wagons);
+  const lots = useOpsStore((s) => s.stockLots);
+  const payments = useOpsStore((s) => s.contractPayments);
+  const expenses = useOpsStore((s) => s.expenseEntries);
+  const sales = useOpsStore((s) => s.saleOrders);
+
+  const rows = useMemo(() => {
+    return contracts
+      .filter((c) => matchesCompany(c.company, company))
+      .map((contract) =>
+        buildContractPnL({
+          contract,
+          parties,
+          wagons,
+          lots,
+          payments,
+          expenses,
+          sales: sales ?? [],
+        })
+      );
+  }, [contracts, company, parties, wagons, lots, payments, expenses, sales]);
+
+  const totals = useMemo(
+    () =>
+      rows.reduce(
+        (a, r) => ({
+          purchaseValue: a.purchaseValue + r.purchaseValue,
+          landed: a.landed + r.totalLandedCost,
+          sales: a.sales + r.salesRevenue,
+          realized: a.realized + r.realizedProfit,
+          unrealized: a.unrealized + r.unrealizedInventoryValue,
+          unsold: a.unsold + r.unsoldQty,
+        }),
+        { purchaseValue: 0, landed: 0, sales: 0, realized: 0, unrealized: 0, unsold: 0 }
+      ),
+    [rows]
+  );
 
   if (!canViewProfitLoss(role, allowed)) {
     return (
-      <div className="space-y-4 animate-fade-in">
+      <PageShell>
         <PageHeader title={t('pageProfitLoss')} />
         <Card>
           <CardContent className="p-6 text-sm leading-7 text-slate-600">
             {tx(
-              'صلاحیت مشاهده مفاد و ضرر برای حساب شما قید نشده است. ادمین باید این دسترسی را در نقش‌ها باز کند.',
-              'Profit & loss is not granted on your account. An admin must enable this in Roles.'
+              'صلاحیت مشاهده مفاد و ضرر برای حساب شما قید نشده است.',
+              'Profit & loss access is not granted on your account.'
             )}
           </CardContent>
         </Card>
-      </div>
+      </PageShell>
     );
   }
 
-  const computed = demoProfitLossRows.map((row) => ({
-    row,
-    result: calculateProfitLoss(row),
-  }));
-
-  const totals = computed.reduce(
-    (acc, { row, result }) => ({
-      purchaseQty: acc.purchaseQty + row.purchaseQty,
-      purchaseAmount: acc.purchaseAmount + row.purchaseAmount,
-      soldQty: acc.soldQty + row.soldQty,
-      salesAmount: acc.salesAmount + row.salesAmount,
-      expenses: acc.expenses + result.totalExpenses,
-      profitLoss: acc.profitLoss + result.profitLoss,
-      remainingValue: acc.remainingValue + result.remainingValueMarket,
-    }),
-    {
-      purchaseQty: 0,
-      purchaseAmount: 0,
-      soldQty: 0,
-      salesAmount: 0,
-      expenses: 0,
-      profitLoss: 0,
-      remainingValue: 0,
-    }
-  );
-
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <PageHeader
         title={t('pageProfitLoss')}
-        description="مقدار/مبلغ/اوسط خرید · مصارف خارجی و داخلی · ضایعات · قیمت تمام‌شده · فروش · مفاد/ضرر فی تن · P&L نهایی · سنجش موجودی با نرخ روز"
+        description={tx(
+          'موتور محاسبه واقعی: سود تحقق‌یافته از فروش جدا از ارزش موجودی فروخته‌نشده.',
+          'Live P&L engine: realized profit stays separate from unrealized inventory value.'
+        )}
         actions={
           <ExportButtons
             filename="profit-loss"
-            title="مفاد و ضرر"
+            title={t('pageProfitLoss')}
             columns={[
-              { key: 'product', label: 'کالا' },
-              { key: 'purchaseQty', label: 'مقدار خرید' },
-              { key: 'purchaseAmount', label: 'مبلغ خرید' },
-              { key: 'avgPurchaseRate', label: 'اوسط نرخ خرید' },
-              { key: 'foreignExpenses', label: 'مصارف خارجی' },
-              { key: 'domesticExpenses', label: 'مصارف داخلی' },
-              { key: 'wasteQty', label: 'ضایعات' },
-              { key: 'landedCost', label: 'قیمت تمام‌شده' },
-              { key: 'soldQty', label: 'مقدار فروش' },
-              { key: 'salesAmount', label: 'مبلغ فروش' },
-              { key: 'avgSalesRate', label: 'اوسط نرخ فروش' },
-              { key: 'profitPerTon', label: 'مفاد/ضرر فی تن' },
-              { key: 'profitLoss', label: 'Profit & Loss نهایی' },
-              { key: 'remainingValueMarket', label: 'سنجش موجودی با نرخ روز' },
+              { key: 'contractNumber', label: 'Contract' },
+              { key: 'purchaseValue', label: 'Purchase' },
+              { key: 'totalLandedCost', label: 'Landed' },
+              { key: 'salesRevenue', label: 'Sales' },
+              { key: 'realizedProfit', label: 'Realized' },
+              { key: 'unrealizedInventoryValue', label: 'Unrealized' },
             ]}
-            rows={computed.map(({ row, result }) => ({
-              product: row.product,
-              purchaseQty: row.purchaseQty,
-              purchaseAmount: row.purchaseAmount,
-              avgPurchaseRate: result.avgPurchaseRate,
-              foreignExpenses: sumForeignExpenses(row.expenses),
-              domesticExpenses: sumDomesticExpenses(row.expenses),
-              wasteQty: row.wasteQty,
-              landedCost: result.landedCost,
-              soldQty: row.soldQty,
-              salesAmount: row.salesAmount,
-              avgSalesRate: result.avgSalesRate,
-              profitPerTon: result.profitPerTon,
-              profitLoss: result.profitLoss,
-              remainingValueMarket: result.remainingValueMarket,
-            }))}
+            rows={rows}
           />
         }
       />
 
-      {contracts.length ? (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">
-              {tx('قراردادها — مفاد و ضرر', 'Contracts — P&L status')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {contracts.map((c) => {
-              const open = isContractOpenForExpenses(c.status);
-              return (
-                <div
-                  key={c.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2"
-                >
-                  <div>
-                    <p className="font-semibold">
-                      {c.number} — {c.product}
-                    </p>
-                    <p className="text-xs text-slate-500">{c.supplierName}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={open ? 'success' : 'warning'}>
-                      {open
-                        ? tx('فعال — باز', 'Active — open')
-                        : tx('غیرفعال — بسته', 'Inactive — closed')}
-                    </Badge>
-                    <Link href={`/dashboard/contracts/${c.id}`}>
-                      <Button size="sm" variant="outline">
-                        {tx('قرارداد', 'Contract')}
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              );
-            })}
-            <p className="pt-1 text-xs text-slate-500">
-              {tx(
-                'با تیک غیرفعال، مفاد و ضرر همان قرارداد بسته می‌شود و کسی مصارف جدید روی آن ثبت نمی‌کند.',
-                'Ticking a contract inactive closes its P&L and blocks new expense postings.'
-              )}
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {computed.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center text-sm text-slate-500">
-            هنوز ردیف سود و ضرری ثبت نشده است. پس از ورود داده‌های واقعی، محاسبات اینجا نمایش داده می‌شود.
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[
-          ['جمع خرید', formatCurrency(totals.purchaseAmount)],
-          ['جمع فروش', formatCurrency(totals.salesAmount)],
-          ['جمع مصارف', formatCurrency(totals.expenses)],
-          ['Profit & Loss نهایی', formatCurrency(totals.profitLoss)],
-        ].map(([label, value]) => (
-          <Card key={String(label)}>
-            <CardContent className="p-4">
-              <p className="text-xs text-slate-500">{label}</p>
+          { label: tx('ارزش خرید', 'Purchase value'), value: totals.purchaseValue },
+          { label: tx('بهای تمام‌شده', 'Landed cost'), value: totals.landed },
+          { label: tx('درآمد فروش', 'Sales revenue'), value: totals.sales },
+          {
+            label: tx('سود تحقق‌یافته', 'Realized Profit'),
+            value: totals.realized,
+            highlight: true,
+          },
+          {
+            label: tx('ارزش موجودی تحقق‌نیافته', 'Unrealized Inventory'),
+            value: totals.unrealized,
+          },
+        ].map((m) => (
+          <Card key={m.label} className="rounded-xl border-[var(--border)] bg-[var(--surface-primary)] shadow-none">
+            <CardContent className="px-3 py-2.5">
+              <p className="text-xs font-semibold text-slate-500">{m.label}</p>
               <p
-                className={`mt-1 text-xl font-bold num ${
-                  label.toString().includes('Profit')
-                    ? balanceClass(totals.profitLoss)
-                    : ''
+                className={`mt-1 num text-lg font-bold ${
+                  m.highlight ? balanceClass(m.value) : 'text-slate-900'
                 }`}
               >
-                {value}
+                {formatCurrency(m.value)}
               </p>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      {computed.map(({ row, result }) => {
-        const foreign = sumForeignExpenses(row.expenses);
-        const domestic = sumDomesticExpenses(row.expenses);
-        return (
-          <Card key={row.product}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                {row.product}
-                <Badge
-                  variant={result.profitLoss >= 0 ? 'success' : 'danger'}
-                >
-                  {result.profitLoss >= 0 ? 'سود' : 'ضرر'}
-                </Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                  ['مقدار خرید', formatNumber(row.purchaseQty, 0)],
-                  ['مبلغ خرید', formatCurrency(row.purchaseAmount)],
-                  ['اوسط نرخ خرید', formatCurrency(result.avgPurchaseRate)],
-                  ['مصارف خارجی', formatCurrency(foreign)],
-                  ['مصارف داخلی', formatCurrency(domestic)],
-                  ['ضایعات', formatNumber(row.wasteQty, 0)],
-                  ['قیمت تمام‌شده', formatCurrency(result.landedCost)],
-                  ['مقدار فروش', formatNumber(row.soldQty, 0)],
-                  ['مبلغ فروش', formatCurrency(row.salesAmount)],
-                  ['اوسط نرخ فروش', formatCurrency(result.avgSalesRate)],
-                  ['مفاد/ضرر فی تن', formatCurrency(result.profitPerTon)],
-                  ['Profit & Loss نهایی', formatCurrency(result.profitLoss)],
-                  [
-                    'سنجش موجودی با نرخ روز',
-                    formatCurrency(result.remainingValueMarket),
-                  ],
-                ].map(([label, value]) => (
-                  <div
-                    key={String(label)}
-                    className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"
-                  >
-                    <p className="text-xs text-slate-500">{label}</p>
-                    <p className="mt-1 font-semibold num">{value}</p>
-                  </div>
-                ))}
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar title={tx('P&L به تفکیک قرارداد', 'P&L by contract')} count={rows.length} />
+        </div>
+          <ResponsiveData
+            table={
+              <div className="table-scroll">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{tx('قرارداد', 'Contract')}</TableHead>
+                      <TableHead>{tx('خرید', 'Purchase')}</TableHead>
+                      <TableHead>{tx('مصارف خارجی', 'Foreign')}</TableHead>
+                      <TableHead>{tx('مصارف داخلی', 'Local')}</TableHead>
+                      <TableHead>{tx('کسری', 'Shortage')}</TableHead>
+                      <TableHead>{tx('Landed', 'Landed')}</TableHead>
+                      <TableHead>{tx('فی تمام‌شده', 'Cost/T')}</TableHead>
+                      <TableHead>{tx('فروش', 'Sales')}</TableHead>
+                      <TableHead>{tx('فی فروش', 'Avg sale')}</TableHead>
+                      <TableHead>{tx('مانده', 'Unsold')}</TableHead>
+                      <TableHead>{tx('سود تحقق‌یافته', 'Realized')}</TableHead>
+                      <TableHead>{tx('موجودی تحقق‌نیافته', 'Unrealized')}</TableHead>
+                      <TableHead>{tx('سود/تن', 'P/T')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.length === 0 ? (
+                      <TableEmpty colSpan={13} message={tx('قراردادی نیست', 'No contracts')} />
+                    ) : null}
+                    {rows.map((r) => (
+                      <TableRow key={r.contractId}>
+                        <TableCell className="py-2">
+                          <Link
+                            href={`/dashboard/contracts/${r.contractId}`}
+                            className="font-semibold text-teal-700 hover:underline"
+                          >
+                            {r.contractNumber}
+                          </Link>
+                          <p className="text-xs text-slate-500">{r.supplierName}</p>
+                        </TableCell>
+                        <TableCell className="py-2 num">{formatCurrency(r.purchaseValue)}</TableCell>
+                        <TableCell className="py-2 num">{formatCurrency(r.foreignExpenses)}</TableCell>
+                        <TableCell className="py-2 num">{formatCurrency(r.localExpenses)}</TableCell>
+                        <TableCell className="py-2 num">{formatCurrency(r.shortageCost)}</TableCell>
+                        <TableCell className="num font-semibold">
+                          {formatCurrency(r.totalLandedCost)}
+                        </TableCell>
+                        <TableCell className="num">{formatCurrency(r.costPerTon)}</TableCell>
+                        <TableCell className="num">{formatCurrency(r.salesRevenue)}</TableCell>
+                        <TableCell className="num">{formatCurrency(r.avgSalePrice)}</TableCell>
+                        <TableCell className="num">
+                          {formatNumber(r.unsoldQty, 1)} {r.unit}
+                        </TableCell>
+                        <TableCell className={`num font-bold ${balanceClass(r.realizedProfit)}`}>
+                          {formatCurrency(r.realizedProfit)}
+                        </TableCell>
+                        <TableCell className="num text-amber-800">
+                          {formatCurrency(r.unrealizedInventoryValue)}
+                        </TableCell>
+                        <TableCell className="num">{formatCurrency(r.profitPerTon)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
-
-              <div className="grid gap-4 lg:grid-cols-2">
-                <div>
-                  <h4 className="mb-2 text-sm font-semibold text-slate-800">
-                    مصارف خارجی — {formatCurrency(foreign)}
-                  </h4>
-                  <Table>
-                    <TableBody>
-                      {(
-                        [
-                          ['ترانسپورت خارجی', row.expenses.transport],
-                          ['کمیسیون بانکی', row.expenses.bankCommission],
-                          ['راه‌آهن', row.expenses.railway],
-                          ['کرایه موتر', row.expenses.truckRent],
-                          ['ذخیره', row.expenses.storage],
-                          ['جریمه', row.expenses.fine],
-                          ['بارگیری', row.expenses.loading],
-                          ['گمرک خارجی', row.expenses.foreignCustoms],
-                          ['سایر', row.expenses.otherForeign],
-                        ] as [string, number][]
-                      ).map(([label, value]) => (
-                        <TableRow key={label}>
-                          <TableCell>{label}</TableCell>
-                          <TableCell className="num text-left">
-                            {formatCurrency(value)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-                <div>
-                  <h4 className="mb-2 text-sm font-semibold text-slate-800">
-                    مصارف داخلی — {formatCurrency(domestic)}
-                  </h4>
-                  <Table>
-                    <TableBody>
-                      {(
-                        [
-                          ['گمرک', row.expenses.customs],
-                          ['تلکس', row.expenses.telex],
-                          ['راه‌آهن', row.expenses.railwayLocal],
-                          ['خدمات مواد نفتی', row.expenses.oilServices],
-                          ['لابراتوار', row.expenses.lab],
-                          ['جریمه توقف', row.expenses.demurrage],
-                          ['خدمات بندری', row.expenses.port],
-                          ['ترانسپورت', row.expenses.transportLocal],
-                          ['ذخیره', row.expenses.storageLocal],
-                          ['کمیسیون لیتری', row.expenses.literCommission],
-                          ['حق‌الوزن', row.expenses.weighing],
-                          ['هزینه انتقال', row.expenses.transfer],
-                          ['مصارف دولتی', row.expenses.government],
-                          ['مصارف قرارداد', row.expenses.contractCost],
-                          ['مصارف دفتر', row.expenses.office],
-                          ['سایر', row.expenses.otherLocal],
-                        ] as [string, number][]
-                      ).map(([label, value]) => (
-                        <TableRow key={label}>
-                          <TableCell>{label}</TableCell>
-                          <TableCell className="num text-left">
-                            {formatCurrency(value)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-
-              <div className="rounded-lg bg-[var(--brand)]/5 border border-[var(--brand)]/20 px-4 py-3 text-sm">
-                جمع کل هزینه:{' '}
-                <span className="font-bold num">
-                  {formatCurrency(result.totalExpenses)}
-                </span>{' '}
-                | ارزش موجودی با نرخ تمام‌شده:{' '}
-                <span className="font-bold num">
-                  {formatCurrency(result.remainingValueCost)}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })}
-    </div>
+            }
+            cards={
+              rows.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">
+                  {tx('قراردادی نیست', 'No contracts')}
+                </p>
+              ) : (
+                rows.map((r) => (
+                  <MobileRecordCard
+                    key={r.contractId}
+                    title={r.contractNumber}
+                    subtitle={r.supplierName}
+                    metrics={[
+                      {
+                        label: tx('سود تحقق‌یافته', 'Realized'),
+                        value: (
+                          <span className={balanceClass(r.realizedProfit)}>
+                            {formatCurrency(r.realizedProfit)}
+                          </span>
+                        ),
+                      },
+                      {
+                        label: tx('موجودی تحقق‌نیافته', 'Unrealized'),
+                        value: formatCurrency(r.unrealizedInventoryValue),
+                      },
+                      {
+                        label: tx('مانده', 'Unsold'),
+                        value: `${formatNumber(r.unsoldQty, 1)} ${r.unit}`,
+                      },
+                      { label: 'Landed', value: formatCurrency(r.totalLandedCost) },
+                    ]}
+                  />
+                ))
+              )
+            }
+          />
+      </SectionCard>
+    </PageShell>
   );
 }

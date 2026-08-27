@@ -22,7 +22,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
-import { useOpsStore } from '@/lib/ops-store';
+import { useOpsStore, type OpsRow } from '@/lib/ops-store';
 import { useProductCatalog } from '@/lib/product-catalog';
 import { runningGoodsBalances } from '@/lib/storage-ledger';
 import { jalaliFromIso } from '@/lib/customer-resale';
@@ -31,6 +31,8 @@ import { useI18n } from '@/lib/i18n/store';
 import { formatCurrency, formatNumber } from '@/lib/utils';
 import { RelatedJournal } from '@/components/journal/related-journal';
 import { unitSelectOptions } from '@/lib/catalog-master';
+
+const EMPTY_OPS_ROWS: OpsRow[] = [];
 import type { StockLot } from '@/lib/stock-lots';
 
 export default function StorageGoodsPage({
@@ -62,7 +64,8 @@ export default function StorageGoodsPage({
   const receiveToWarehouse = useOpsStore((s) => s.receiveToWarehouse);
   const setStockLotStatus = useOpsStore((s) => s.setStockLotStatus);
   const contracts = useOpsStore((s) => s.contracts);
-  const rawParties = useOpsStore((s) => s.lists.parties ?? []);
+  const partiesList = useOpsStore((s) => s.lists.parties);
+  const rawParties = partiesList ?? EMPTY_OPS_ROWS;
   const activeLots = lots.filter((l) => (l.status || 'active') === 'active' && l.qty > 0);
   const partyOptions = rawParties.map((p) => ({
     value: String(p.id),
@@ -123,11 +126,11 @@ export default function StorageGoodsPage({
         actions={
           <>
             <Button size="sm" variant="outline" onClick={() => setUnloadOpen(true)}>
-              <PackagePlus className="ml-2 h-4 w-4" />
+              <PackagePlus className="ms-2 h-4 w-4" />
               {tx('تخلیه', 'Unload')}
             </Button>
             <Button size="sm" variant="outline" onClick={() => setLoadOpen(true)} disabled={activeLots.length === 0}>
-              <PackageMinus className="ml-2 h-4 w-4" />
+              <PackageMinus className="ms-2 h-4 w-4" />
               {tx('بارگیری', 'Load')}
             </Button>
             <Button
@@ -139,12 +142,12 @@ export default function StorageGoodsPage({
               }}
               disabled={activeLots.length === 0}
             >
-              <ShoppingCart className="ml-2 h-4 w-4" />
+              <ShoppingCart className="ms-2 h-4 w-4" />
               {tx('فروش از لات', 'Sell from lot')}
             </Button>
             <Link href={`/dashboard/warehouses/${warehouseId}`}>
               <Button variant="outline" size="sm">
-                <ArrowRight className="ml-2 h-4 w-4" />
+                <ArrowRight className="ms-2 h-4 w-4" />
                 {tx('برگشت', 'Back')}
               </Button>
             </Link>
@@ -186,15 +189,15 @@ export default function StorageGoodsPage({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>شماره</TableHead>
-                      <TableHead>تاریخ</TableHead>
-                      <TableHead>نوع</TableHead>
-                      <TableHead>طرف حساب</TableHead>
-                      <TableHead>تفصیلات</TableHead>
-                      <TableHead>جنس</TableHead>
-                      <TableHead>تخلیه</TableHead>
-                      <TableHead>بارگیری</TableHead>
-                      <TableHead>بیلانس جنسی</TableHead>
+                      <TableHead>{tx('شماره', 'No.')}</TableHead>
+                      <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+                      <TableHead>{tx('نوع', 'Type')}</TableHead>
+                      <TableHead>{tx('طرف حساب', 'Counterparty')}</TableHead>
+                      <TableHead>{tx('تفصیلات', 'Details')}</TableHead>
+                      <TableHead>{tx('جنس', 'Product')}</TableHead>
+                      <TableHead>{tx('تخلیه', 'Unload')}</TableHead>
+                      <TableHead>{tx('بارگیری', 'Load')}</TableHead>
+                      <TableHead>{tx('بیلانس جنسی', 'Goods balance')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -226,7 +229,7 @@ export default function StorageGoodsPage({
               <MobileRecordCard
                 key={r.id}
                 title={r.productName}
-                subtitle={`${jalaliFromIso(r.date)} · ${r.kind === 'unload' ? 'تخلیه' : 'بارگیری'}`}
+                subtitle={`${jalaliFromIso(r.date)} · ${r.kind === 'unload' ? tx('تخلیه', 'Unload') : tx('بارگیری', 'Load')}`}
                 metrics={[
                   { label: tx('مقدار', 'Qty'), value: formatNumber(r.qty, 3) },
                   { label: tx('بیلانس', 'Balance'), value: formatNumber(r.balance, 3) },
@@ -518,7 +521,7 @@ export default function StorageGoodsPage({
           </div>
           <div>
             <Label>{tx('مقدار فروش', 'Sell qty')}</Label>
-            <Input type="number" dir="ltr" className="text-left" value={sellQty} onChange={(e) => setSellQty(e.target.value)} />
+            <Input type="number" dir="ltr" className="text-start" value={sellQty} onChange={(e) => setSellQty(e.target.value)} />
           </div>
         </div>
       </Dialog>

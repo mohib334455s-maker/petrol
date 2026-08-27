@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import {
   Table,
@@ -13,15 +13,15 @@ import {
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
 import { MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import { products, warehouses } from '@/lib/demo-data';
 import { formatCurrency, formatNumber } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n/store';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 export default function InventoryPage() {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const { company } = useCompanyStore();
   const rows = warehouses.filter((w) => matchesCompany(w.company, company));
 
@@ -36,21 +36,21 @@ export default function InventoryPage() {
   });
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <PageHeader
         title={t('pageInventory')}
-        description="موجودی، رزرو، آزاد و ارزش — تجمیع همه گدام‌ها"
+        description={tx('موجودی، رزرو، آزاد و ارزش — تجمیع همه گدام‌ها', 'Stock, reserved, available, and value across all warehouses')}
         actions={
           <>
             <ExportButtons
               filename="inventory"
               title={t('pageInventory')}
               columns={[
-                { key: 'name', label: 'کالا' },
-                { key: 'qty', label: 'موجودی' },
-                { key: 'reserved', label: 'رزرو' },
-                { key: 'available', label: 'قابل فروش' },
-                { key: 'value', label: 'ارزش' },
+                { key: 'name', label: tx('کالا', 'Product') },
+                { key: 'qty', label: tx('موجودی', 'Stock') },
+                { key: 'reserved', label: tx('رزرو', 'Reserved') },
+                { key: 'available', label: tx('قابل فروش', 'Available') },
+                { key: 'value', label: tx('ارزش', 'Value') },
               ]}
               rows={totals.map((t) => ({
                 name: t.name,
@@ -60,51 +60,49 @@ export default function InventoryPage() {
                 value: t.value,
               }))}
             />
-            <CompanySwitcher />
           </>
         }
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">موجودی کل</p>
-            <p className="mt-1 text-2xl font-bold num">
+        <Card className="rounded-xl bg-[var(--card-bg)] shadow-none">
+          <CardContent className="px-3 py-2.5">
+            <p className="text-xs text-[var(--text-muted)]">{tx('موجودی کل', 'Total stock')}</p>
+            <p className="mt-0.5 text-lg font-bold num">
               {formatNumber(
                 totals.reduce((s, t) => s + t.qty, 0),
                 0
               )}{' '}
-              تن
+              {tx('تن', 'tons')}
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">رزرو شده</p>
-            <p className="mt-1 text-2xl font-bold num">
+        <Card className="rounded-xl bg-[var(--card-bg)] shadow-none">
+          <CardContent className="px-3 py-2.5">
+            <p className="text-xs text-[var(--text-muted)]">{tx('رزرو شده', 'Reserved')}</p>
+            <p className="mt-0.5 text-lg font-bold num">
               {formatNumber(
                 totals.reduce((s, t) => s + t.reserved, 0),
                 0
               )}{' '}
-              تن
+              {tx('تن', 'tons')}
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">ارزش موجودی</p>
-            <p className="mt-1 text-2xl font-bold num">
+        <Card className="rounded-xl bg-[var(--card-bg)] shadow-none">
+          <CardContent className="px-3 py-2.5">
+            <p className="text-xs text-[var(--text-muted)]">{tx('ارزش موجودی', 'Inventory value')}</p>
+            <p className="mt-0.5 text-lg font-bold num">
               {formatCurrency(totals.reduce((s, t) => s + t.value, 0))}
             </p>
           </CardContent>
         </Card>
       </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">به تفکیک کالا</CardTitle>
-        </CardHeader>
-        <CardContent className="px-0 pb-4 lg:pb-0">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar title={tx('به تفکیک کالا', 'By product')} count={totals.length} />
+        </div>
           <ResponsiveData
             breakpoint="md"
             table={
@@ -112,11 +110,11 @@ export default function InventoryPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>کالا</TableHead>
-                <TableHead>موجودی</TableHead>
-                <TableHead>رزرو</TableHead>
-                <TableHead>قابل فروش</TableHead>
-                <TableHead>ارزش</TableHead>
+                <TableHead>{tx('کالا', 'Product')}</TableHead>
+                <TableHead>{tx('موجودی', 'Stock')}</TableHead>
+                <TableHead>{tx('رزرو', 'Reserved')}</TableHead>
+                <TableHead>{tx('قابل فروش', 'Available')}</TableHead>
+                <TableHead>{tx('ارزش', 'Value')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -148,24 +146,24 @@ export default function InventoryPage() {
                       subtitle={`SKU ${t.code}`}
                       badge={
                         <Badge variant={empty ? 'danger' : low ? 'warning' : 'success'}>
-                          {empty ? 'ناموجود' : low ? 'کم‌موجود' : 'موجود'}
+                          {empty ? tx('ناموجود', 'Out of stock') : low ? tx('کم‌موجود', 'Low stock') : tx('موجود', 'In stock')}
                         </Badge>
                       }
                       metrics={[
-                        { label: 'موجودی فعلی', value: formatNumber(t.qty, 0) },
-                        { label: 'ارزش موجودی', value: formatCurrency(t.value) },
-                        { label: 'قابل فروش', value: formatNumber(t.available, 0) },
-                        { label: 'رزرو', value: formatNumber(t.reserved, 0) },
+                        { label: tx('موجودی فعلی', 'Current stock'), value: formatNumber(t.qty, 0) },
+                        { label: tx('ارزش موجودی', 'Inventory value'), value: formatCurrency(t.value) },
+                        { label: tx('قابل فروش', 'Available'), value: formatNumber(t.available, 0) },
+                        { label: tx('رزرو', 'Reserved'), value: formatNumber(t.reserved, 0) },
                       ]}
                       preview={
                         <div className="mt-3 px-0.5">
                           <div className="mb-1 flex justify-between text-[10px] text-slate-400">
-                            <span>نسبت آزاد</span>
+                            <span>{tx('نسبت آزاد', 'Available ratio')}</span>
                             <span className="num">
                               {t.qty ? Math.round((t.available / t.qty) * 100) : 0}%
                             </span>
                           </div>
-                          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-secondary)]">
                             <div
                               className={empty ? 'h-full bg-red-400' : low ? 'h-full bg-amber-400' : 'h-full bg-teal-500'}
                               style={{ width: `${t.qty ? Math.min(100, (t.available / t.qty) * 100) : 0}%` }}
@@ -178,8 +176,7 @@ export default function InventoryPage() {
                 })
             }
           />
-        </CardContent>
-      </Card>
-    </div>
+      </SectionCard>
+    </PageShell>
   );
 }

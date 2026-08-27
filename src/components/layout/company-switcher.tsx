@@ -1,10 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import {
-  useCompanyStore,
-  type CompanyFilter,
-} from '@/lib/company-store';
+import { CompanyLogo } from '@/components/brand/company-logo';
+import { useCompanyStore, type CompanyFilter } from '@/lib/company-store';
 import { allowedCompanyFilters, clampCompany } from '@/lib/company-access';
 import { useAuthStore } from '@/lib/auth-store';
 import { useI18n } from '@/lib/i18n/store';
@@ -13,7 +11,7 @@ import { cn } from '@/lib/utils';
 export function CompanySwitcher({ className }: { className?: string }) {
   const { company, setCompany } = useCompanyStore();
   const companyAccess = useAuthStore((s) => s.companyAccess);
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const options = allowedCompanyFilters(companyAccess);
 
   useEffect(() => {
@@ -21,55 +19,64 @@ export function CompanySwitcher({ className }: { className?: string }) {
     if (next !== company) setCompany(next);
   }, [company, companyAccess, setCompany]);
 
-  const labels: Record<CompanyFilter, string> = {
-    arya: t('companyArya'),
-    turkmen: t('companyTurkmen'),
-  };
+  const label = (opt: CompanyFilter) =>
+    opt === 'turkmen' ? t('companyTurkmen') : t('companyArya');
 
-  // Single-company access: badge only
+  const brand = (opt: CompanyFilter) =>
+    opt === 'turkmen' || opt === 'arya' ? opt : null;
+
   if (options.length === 1) {
+    const only = options[0];
     return (
       <div
         className={cn(
-          'inline-flex items-center rounded-full bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800',
+          'inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-sm font-medium text-[var(--text-primary)]',
           className
         )}
-        title={
-          companyAccess === 'arya'
-            ? 'فقط آزیا آریا لمتید'
-            : 'فقط ترکمن پطرولیم'
-        }
       >
-        {labels[options[0]]}
+        {brand(only) ? <CompanyLogo company={brand(only)!} size="xs" /> : null}
+        <span className="pe-1.5">
+          <span className="me-1 text-xs text-[var(--text-muted)]">{tx('دفتر', 'Book')}</span>
+          {label(only)}
+        </span>
       </div>
     );
   }
 
-  // Both-access: switch Arya ↔ Turkmen only (no «هر دو» books view)
   return (
     <div
+      role="tablist"
+      aria-label={tx('انتخاب شرکت', 'Company switch')}
       className={cn(
-        'inline-flex w-full max-w-full items-center rounded-full bg-slate-100 p-1 sm:w-auto',
+        'inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)] p-1',
         className
       )}
-      role="group"
-      aria-label={t('company')}
     >
-      {options.map((opt) => (
-        <button
-          key={opt}
-          type="button"
-          onClick={() => setCompany(opt)}
-          className={cn(
-            'flex-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition sm:flex-none sm:px-3.5 sm:text-xs',
-            company === opt
-              ? 'bg-teal-500 text-white shadow-sm shadow-teal-200/70'
-              : 'text-slate-500 hover:text-slate-700'
-          )}
-        >
-          {labels[opt]}
-        </button>
-      ))}
+      {options.map((opt) => {
+        const on = company === opt;
+        return (
+          <button
+            key={opt}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => setCompany(opt)}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition',
+              on
+                ? 'bg-[var(--surface)] font-semibold text-[var(--accent)] ring-1 ring-[var(--border)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            )}
+          >
+            {brand(opt) ? (
+              <span className={cn('opacity-70', on && 'opacity-100')}>
+                <CompanyLogo company={brand(opt)!} size="xs" showName={false} />
+              </span>
+            ) : null}
+            <span className="pe-1">{label(opt)}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

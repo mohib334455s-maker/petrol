@@ -27,7 +27,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { BrandDocumentHeader, CompanyLogo } from '@/components/brand/company-logo';
+import { PageHeader } from '@/components/shared/page-header';
 import { useCompanyStore } from '@/lib/company-store';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { useOpsStore } from '@/lib/ops-store';
@@ -94,10 +94,9 @@ export default function RepresentativeDetailPage({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <BrandDocumentHeader
-        company={company}
+      <PageHeader
         title={rep.name}
-        subtitle={`${tx('نماینده', 'Representative')} · ${rep.code} · ${rep.region || '—'}`}
+        description={`${tx('نماینده', 'Representative')} · ${rep.code} · ${rep.region || '—'}`}
         actions={
           <>
             <ExportButtons
@@ -117,12 +116,12 @@ export default function RepresentativeDetailPage({
                 { field: t('colGoodsBalance'), value: gVal },
               ]}
             />
-            <Button size="sm" className="bg-emerald-500 text-white" onClick={() => setCashOpen(true)}>
+            <Button size="sm" onClick={() => setCashOpen(true)}>
               <Plus className="ms-2 h-4 w-4" />
               {tx('ثبت رسید/پرداخت', 'Record receipt/payment')}
             </Button>
             <Link href="/dashboard/representatives">
-              <Button size="sm" variant="outline" className="border-white/30 bg-white/10 text-white">
+              <Button size="sm" variant="outline">
                 <ArrowRight className="ms-2 h-4 w-4" />
                 {t('back')}
               </Button>
@@ -131,7 +130,7 @@ export default function RepresentativeDetailPage({
         }
       />
 
-      <div className="grid gap-px overflow-hidden rounded-2xl border border-slate-100 bg-slate-100 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-px overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
             label: t('colCashBalance'),
@@ -161,7 +160,7 @@ export default function RepresentativeDetailPage({
         ].map((k) => {
           const Icon = k.icon;
           return (
-            <div key={k.label} className="bg-white p-4">
+            <div key={k.label} className="bg-[var(--surface-primary)] p-4">
               <div className="flex items-center justify-between">
                 <p className="text-xs text-slate-500">{k.label}</p>
                 <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', k.tone)}>
@@ -175,7 +174,7 @@ export default function RepresentativeDetailPage({
       </div>
 
       <Tabs defaultValue="goods">
-        <TabsList className="w-full flex-wrap justify-start gap-1 rounded-2xl bg-slate-100 p-1 sm:w-auto">
+        <TabsList className="w-full flex-wrap justify-start gap-1 rounded-xl bg-[var(--surface-secondary)] p-1 sm:w-auto">
           <TabsTrigger value="goods" className="rounded-xl">
             {tx('حساب جنسی', 'Goods account')}
           </TabsTrigger>
@@ -185,10 +184,9 @@ export default function RepresentativeDetailPage({
         </TabsList>
 
         <TabsContent value="goods">
-          <Card className="rounded-[22px] border-slate-100">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <Card className="rounded-xl border-[var(--border)]">
+            <CardHeader className="pb-2">
               <CardTitle className="text-base">{tx('موجودی جنسی', 'Goods inventory')}</CardTitle>
-              <CompanyLogo company={company} size="sm" />
             </CardHeader>
             <CardContent className="px-0 pb-4">
               <ResponsiveData
@@ -248,7 +246,7 @@ export default function RepresentativeDetailPage({
               ],
               [tx('ملاحظات', 'Notes'), rep.notes || '—'],
             ].map(([label, value]) => (
-              <Card key={String(label)} className="rounded-[20px] border-slate-100">
+              <Card key={String(label)} className="rounded-xl border-[var(--border)]">
                 <CardContent className="p-4">
                   <p className="text-xs text-slate-500">{label}</p>
                   <p className="mt-1 text-base font-semibold text-slate-900">{value}</p>

@@ -139,9 +139,50 @@ const themes: Record<string, NavIconTheme> = {
   },
 };
 
+const PREMIUM_DOMAIN: Record<
+  string,
+  { iconBg: string; iconText: string; dot: string; topBar: string }
+> = {
+  dashboard: { iconBg: 'bg-[var(--primary-soft)]', iconText: 'text-[var(--primary)]', dot: 'bg-[var(--primary)]', topBar: 'bg-[var(--primary)]' },
+  contracts: { iconBg: 'bg-[var(--tint-contracts)]', iconText: 'text-[var(--domain-contracts)]', dot: 'bg-[var(--domain-contracts)]', topBar: 'bg-[var(--domain-contracts)]' },
+  imports: { iconBg: 'bg-[var(--tint-inventory)]', iconText: 'text-[var(--domain-inventory)]', dot: 'bg-[var(--domain-inventory)]', topBar: 'bg-[var(--domain-inventory)]' },
+  purchases: { iconBg: 'bg-[var(--tint-purchases)]', iconText: 'text-[var(--domain-purchases)]', dot: 'bg-[var(--domain-purchases)]', topBar: 'bg-[var(--domain-purchases)]' },
+  sales: { iconBg: 'bg-[var(--tint-sales)]', iconText: 'text-[var(--domain-sales)]', dot: 'bg-[var(--domain-sales)]', topBar: 'bg-[var(--domain-sales)]' },
+  customers: { iconBg: 'bg-[var(--tint-customers)]', iconText: 'text-[var(--domain-customers)]', dot: 'bg-[var(--domain-customers)]', topBar: 'bg-[var(--domain-customers)]' },
+  representatives: { iconBg: 'bg-[var(--tint-suppliers)]', iconText: 'text-[var(--domain-suppliers)]', dot: 'bg-[var(--domain-suppliers)]', topBar: 'bg-[var(--domain-suppliers)]' },
+  suppliers: { iconBg: 'bg-[var(--tint-suppliers)]', iconText: 'text-[var(--domain-suppliers)]', dot: 'bg-[var(--domain-suppliers)]', topBar: 'bg-[var(--domain-suppliers)]' },
+  warehouses: { iconBg: 'bg-[var(--tint-inventory)]', iconText: 'text-[var(--domain-inventory)]', dot: 'bg-[var(--domain-inventory)]', topBar: 'bg-[var(--domain-inventory)]' },
+  transport: { iconBg: 'bg-[var(--tint-sales)]', iconText: 'text-[var(--domain-sales)]', dot: 'bg-[var(--domain-sales)]', topBar: 'bg-[var(--domain-sales)]' },
+  finance: { iconBg: 'bg-[var(--tint-finance)]', iconText: 'text-[var(--domain-finance)]', dot: 'bg-[var(--domain-finance)]', topBar: 'bg-[var(--domain-finance)]' },
+  exchange: { iconBg: 'bg-[var(--tint-finance)]', iconText: 'text-[var(--domain-finance)]', dot: 'bg-[var(--domain-finance)]', topBar: 'bg-[var(--domain-finance)]' },
+  hr: { iconBg: 'bg-[var(--tint-suppliers)]', iconText: 'text-[var(--domain-suppliers)]', dot: 'bg-[var(--domain-suppliers)]', topBar: 'bg-[var(--domain-suppliers)]' },
+  reports: { iconBg: 'bg-[var(--tint-inventory)]', iconText: 'text-[var(--domain-inventory)]', dot: 'bg-[var(--domain-inventory)]', topBar: 'bg-[var(--domain-inventory)]' },
+  notifications: { iconBg: 'bg-[var(--tint-warning)]', iconText: 'text-[var(--domain-warning)]', dot: 'bg-[var(--domain-warning)]', topBar: 'bg-[var(--domain-warning)]' },
+  settings: { iconBg: 'bg-[var(--surface-secondary)]', iconText: 'text-[var(--text-secondary)]', dot: 'bg-[var(--text-muted)]', topBar: 'bg-[var(--text-muted)]' },
+};
+
+function premiumTheme(moduleKey?: string): NavIconTheme {
+  const key = moduleKey ?? 'dashboard';
+  const domain = PREMIUM_DOMAIN[key];
+  if (!domain) return themes[key] ?? defaultTheme;
+  return {
+    iconBg: domain.iconBg,
+    iconText: domain.iconText,
+    iconBorder: 'border-[var(--border)]',
+    activeIconBg: domain.iconBg,
+    activeIconText: domain.iconText,
+    activeIconBorder: 'border-[var(--border)]',
+    navActiveBg: 'bg-[var(--sidebar-active-bg)]',
+    navActiveText: 'text-[var(--sidebar-text)]',
+    cardBg: 'bg-[var(--card-bg)]',
+    cardBorder: 'border-[var(--border)] hover:border-[var(--accent)]/30',
+    dot: domain.dot,
+    childActive: 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-text)] border-transparent',
+  };
+}
+
 export function getNavIconTheme(moduleKey?: string): NavIconTheme {
-  if (!moduleKey) return defaultTheme;
-  return themes[moduleKey] ?? defaultTheme;
+  return premiumTheme(moduleKey);
 }
 
 const topBars: Record<string, string> = {
@@ -164,6 +205,6 @@ const topBars: Record<string, string> = {
 };
 
 export function getModuleTopBar(moduleKey?: string): string {
-  if (!moduleKey) return 'bg-teal-500';
-  return topBars[moduleKey] ?? 'bg-teal-500';
+  const key = moduleKey ?? 'dashboard';
+  return PREMIUM_DOMAIN[key]?.topBar ?? topBars[key] ?? 'bg-[var(--primary)]';
 }

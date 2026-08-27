@@ -10,6 +10,7 @@ export function LocaleEffects() {
     const dir = locale === 'fa' ? 'rtl' : 'ltr';
     document.documentElement.lang = locale;
     document.documentElement.dir = dir;
+    document.body.lang = locale;
     document.body.dir = dir;
   }, [locale]);
 

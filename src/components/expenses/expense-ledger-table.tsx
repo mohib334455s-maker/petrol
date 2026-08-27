@@ -27,7 +27,7 @@ export function ExpenseLedgerTable({
 
   if (withBal.length === 0) {
     return (
-      <p className="py-10 text-center text-sm text-slate-500">
+      <p className="py-10 text-center text-sm text-[var(--text-muted)]">
         {tx('هنوز قلم مصرفی ثبت نشده است', 'No expense lines yet')}
       </p>
     );
@@ -40,25 +40,25 @@ export function ExpenseLedgerTable({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>شماره</TableHead>
-                <TableHead>تاریخ</TableHead>
-                <TableHead>طرف حساب</TableHead>
-                <TableHead>تفصیلات</TableHead>
+                <TableHead>{tx('شماره', 'No.')}</TableHead>
+                <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+                <TableHead>{tx('طرف حساب', 'Counterparty')}</TableHead>
+                <TableHead>{tx('تفصیلات', 'Details')}</TableHead>
                 {showGoodsCols ? (
                   <>
-                    <TableHead>نوعیت جنس</TableHead>
-                    <TableHead>اسم جنس</TableHead>
-                    <TableHead>لیتر فی بوتل</TableHead>
-                    <TableHead>بوتل فی کارتن</TableHead>
-                    <TableHead>پارتی</TableHead>
+                    <TableHead>{tx('نوعیت جنس', 'Goods type')}</TableHead>
+                    <TableHead>{tx('اسم جنس', 'Item name')}</TableHead>
+                    <TableHead>{tx('لیتر فی بوتل', 'Liters per bottle')}</TableHead>
+                    <TableHead>{tx('بوتل فی کارتن', 'Bottles per carton')}</TableHead>
+                    <TableHead>{tx('پارتی', 'Party')}</TableHead>
                   </>
                 ) : null}
-                <TableHead>نوعیت مصرف</TableHead>
-                <TableHead>محل</TableHead>
-                <TableHead>گرفت</TableHead>
-                <TableHead>داد</TableHead>
-                <TableHead>بیلانس</TableHead>
-                <TableHead>ملاحظات</TableHead>
+                <TableHead>{tx('نوعیت مصرف', 'Expense type')}</TableHead>
+                <TableHead>{tx('محل', 'Location')}</TableHead>
+                <TableHead>{tx('گرفت', 'Taken')}</TableHead>
+                <TableHead>{tx('داد', 'Given')}</TableHead>
+                <TableHead>{tx('بیلانس', 'Balance')}</TableHead>
+                <TableHead>{tx('ملاحظات', 'Notes')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

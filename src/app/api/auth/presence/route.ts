@@ -14,7 +14,7 @@ async function requireAdmin() {
 export async function GET() {
   const admin = await requireAdmin();
   if (!admin) {
-    return NextResponse.json({ error: 'فقط ادمین' }, { status: 403 });
+    return NextResponse.json({ code: 'ADMIN_REQUIRED', messageFa: 'فقط ادمین', messageEn: 'Administrator access is required', error: 'فقط ادمین' }, { status: 403 });
   }
 
   const sessions = listActivePresence();
@@ -28,7 +28,7 @@ export async function GET() {
 export async function POST() {
   const token = (await cookies()).get('auth-token')?.value;
   if (!token) {
-    return NextResponse.json({ error: 'غیرمجاز' }, { status: 401 });
+    return NextResponse.json({ code: 'UNAUTHORIZED', messageFa: 'غیرمجاز', messageEn: 'Unauthorized', error: 'غیرمجاز' }, { status: 401 });
   }
   const payload = verifyToken(token);
   if (!payload?.sessionId) {

@@ -136,10 +136,10 @@ export function CustomerSaleDialog({
           <Input value={details} onChange={(e) => setDetails(e.target.value)} />
         </div>
       </div>
-      <p className="mt-3 text-sm text-slate-600">
+      <p className="mt-3 text-sm text-[var(--text-secondary)]">
         {tx('جمله', 'Amount')}: {formatCurrency(Number(qty || 0) * Number(unitPrice || 0))}
       </p>
-      {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
     </Dialog>
   );
 }
@@ -228,7 +228,7 @@ export function CustomerResaleDialog({
       }
     >
       {sourceLots.length === 0 ? (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-[var(--text-muted)]">
           {tx(
             'این مشتری موجودی قابل فروش مجدد ندارد. اول فروش کالا ثبت کنید.',
             'This customer has no remaining stock to resell. Record a sale first.'
@@ -275,7 +275,7 @@ export function CustomerResaleDialog({
             <Label>{tx('مقدار استرداد', 'Takeback qty')}</Label>
             <Input type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
             {lot ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[var(--text-muted)]">
                 {tx('سقف', 'Max')}: {formatNumber(lot.qtyRemaining, 3)} {lot.unit}
               </p>
             ) : null}
@@ -284,7 +284,7 @@ export function CustomerResaleDialog({
             <Label>{tx('نرخ جدید فی واحد', 'New rate per unit')}</Label>
             <Input type="number" value={rate} onChange={(e) => setRate(e.target.value)} />
             {lot ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[var(--text-muted)]">
                 {tx('نرخ قبلی', 'Original rate')}: {formatCurrency(lot.unitPrice)}
               </p>
             ) : null}
@@ -300,13 +300,13 @@ export function CustomerResaleDialog({
         </div>
       )}
       {lot && Number(qty) > 0 ? (
-        <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <div className="mt-3 rounded-xl bg-[var(--warning-soft)] px-3 py-2 text-sm text-[var(--warning)]">
           <p>
             {tx('سود / ضرر شرکت', 'Company profit / loss')}: {formatCurrency(profit)}
           </p>
         </div>
       ) : null}
-      {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
     </Dialog>
   );
 }

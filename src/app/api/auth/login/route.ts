@@ -5,6 +5,7 @@ import { isDemoAuth } from '@/lib/demo-auth';
 import { checkNetworkAccess, getClientIp } from '@/lib/network-access';
 import { upsertPresence } from '@/lib/server/presence';
 import { resolveRolePolicy } from '@/lib/server/roles-config';
+import { findDemoUser } from '@/lib/server/demo-users';
 
 const DEMO_USERS = [
   {
@@ -12,7 +13,7 @@ const DEMO_USERS = [
     username: 'turkman',
     email: 'turkman',
     password: 'aria1234',
-    fullName: 'مدیر ترکمن',
+    fullName: ({ fa: 'مدیر ترکمن', en: 'Turkman Administrator' }).fa,
     role: 'admin',
     companyAccess: 'both',
   },
@@ -83,9 +84,17 @@ function loginSuccessResponse(
 function networkDenied(reason: 'mobile' | 'network') {
   const message =
     reason === 'mobile'
-      ? 'این نقش اجازه ورود از موبایل را ندارد — فقط از دستگاه شبکه شرکت استفاده کنید'
-      : 'این نقش فقط از شبکه داخلی شرکت قابل استفاده است';
-  return NextResponse.json({ error: message, reason }, { status: 403 });
+      ? {
+          code: 'MOBILE_ACCESS_DENIED',
+          messageFa: 'این نقش اجازه ورود از مبایل را ندارد',
+          messageEn: 'This role cannot sign in from a mobile device',
+        }
+      : {
+          code: 'NETWORK_ACCESS_DENIED',
+          messageFa: 'ورود این نقش فقط از IP مجاز تعریف‌شده امکان‌پذیر است',
+          messageEn: 'This role can only sign in from an authorized IP address',
+        };
+  return NextResponse.json({ ...message, error: message.messageFa, reason }, { status: 403 });
 }
 
 export async function POST(request: Request) {
@@ -102,7 +111,7 @@ export async function POST(request: Request) {
 
     if (!loginId || !password) {
       return NextResponse.json(
-        { error: 'نام کاربری و رمز عبور الزامی است' },
+        { code: 'CREDENTIALS_REQUIRED', messageFa: 'نام کاربری و رمز عبور الزامی است', messageEn: 'Username and password are required', error: 'نام کاربری و رمز عبور الزامی است' },
         { status: 400 }
       );
     }
@@ -136,8 +145,23 @@ export async function POST(request: Request) {
         if (net && !net.ok) return networkDenied(net.reason);
         return loginSuccessResponse(demoUser, request);
       }
+      const roleUser = findDemoUser(loginId, password);
+      if (roleUser) {
+        const net = checkUserNetwork(roleUser.role);
+        if (net && !net.ok) return networkDenied(net.reason);
+        return loginSuccessResponse(
+          {
+            id: roleUser.id,
+            email: roleUser.email,
+            fullName: roleUser.fullName,
+            role: roleUser.role,
+            companyAccess: roleUser.companyAccess,
+          },
+          request
+        );
+      }
       return NextResponse.json(
-        { error: 'نام کاربری یا رمز عبور نادرست است' },
+        { code: 'INVALID_CREDENTIALS', messageFa: 'نام کاربری یا رمز عبور نادرست است', messageEn: 'Invalid username or password', error: 'نام کاربری یا رمز عبور نادرست است' },
         { status: 401 }
       );
     }
@@ -153,7 +177,7 @@ export async function POST(request: Request) {
 
       if (!user || !user.isActive) {
         return NextResponse.json(
-          { error: 'نام کاربری یا رمز عبور نادرست است' },
+          { code: 'INVALID_CREDENTIALS', messageFa: 'نام کاربری یا رمز عبور نادرست است', messageEn: 'Invalid username or password', error: 'نام کاربری یا رمز عبور نادرست است' },
           { status: 401 }
         );
       }
@@ -161,7 +185,7 @@ export async function POST(request: Request) {
       const isValidPassword = await verifyPassword(password, user.password);
       if (!isValidPassword) {
         return NextResponse.json(
-          { error: 'نام کاربری یا رمز عبور نادرست است' },
+          { code: 'INVALID_CREDENTIALS', messageFa: 'نام کاربری یا رمز عبور نادرست است', messageEn: 'Invalid username or password', error: 'نام کاربری یا رمز عبور نادرست است' },
           { status: 401 }
         );
       }
@@ -188,12 +212,20 @@ export async function POST(request: Request) {
         return loginSuccessResponse(demoUser, request);
       }
       return NextResponse.json(
-        { error: 'نام کاربری یا رمز عبور نادرست است' },
+        { code: 'INVALID_CREDENTIALS', messageFa: 'نام کاربری یا رمز عبور نادرست است', messageEn: 'Invalid username or password', error: 'نام کاربری یا رمز عبور نادرست است' },
         { status: 401 }
       );
     }
   } catch (error) {
     console.error('Login error:', error);
-    return NextResponse.json({ error: 'خطا در ورود به سیستم' }, { status: 500 });
+    return NextResponse.json(
+      {
+        code: 'LOGIN_FAILED',
+        messageFa: 'خطا در ورود به سیستم',
+        messageEn: 'Login failed',
+        error: ({ fa: 'خطا در ورود به سیستم', en: 'Login failed' }).fa,
+      },
+      { status: 500 },
+    );
   }
 }

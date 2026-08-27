@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n/store';
 
 export function BottomSheet({
   open,
@@ -10,13 +11,17 @@ export function BottomSheet({
   title,
   children,
   className,
+  closeLabel,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
   className?: string;
+  closeLabel?: string;
 }) {
+  const { tx } = useI18n();
+  const resolvedCloseLabel = closeLabel ?? tx('بستن', 'Close');
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -32,23 +37,24 @@ export function BottomSheet({
     <div className="fixed inset-0 z-50 lg:hidden">
       <button
         type="button"
-        aria-label="بستن"
-        className="absolute inset-0 bg-slate-900/40"
+        aria-label={resolvedCloseLabel}
+        className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
         onClick={onClose}
       />
       <div
         className={cn(
-          'absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-[28px] bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_40px_rgba(15,23,42,0.18)]',
+          'absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-[var(--radius-card)] border-t border-[var(--border)] bg-[var(--surface-elevated)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-modal)]',
           className
         )}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200" />
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border)]" />
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+          <h3 className="text-sm font-bold text-[var(--text-primary)]">{title}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-50 text-slate-500"
+            aria-label={resolvedCloseLabel}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--surface-secondary)] text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           >
             <X className="h-4 w-4" />
           </button>

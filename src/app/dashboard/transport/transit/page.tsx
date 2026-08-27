@@ -1,8 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { LocalizedCrud } from '@/components/shared/localized-crud';
-import { modules } from '@/lib/modules/catalog';
-
-export default function Page() {
-  return <LocalizedCrud {...modules.transit} />;
+/** Transit is now Wagons filtered by in_transit — no separate entity. */
+export default function TransitRedirect() {
+  redirect('/dashboard/wagons?status=in_transit');
 }

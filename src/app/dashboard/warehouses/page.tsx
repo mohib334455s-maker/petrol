@@ -18,7 +18,6 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { ExtraRow, MobileRecordCard } from '@/components/shared/mobile-record-card';
@@ -35,6 +34,7 @@ import { useOpsStore } from '@/lib/ops-store';
 import { useI18n } from '@/lib/i18n/store';
 import { formatNumber } from '@/lib/utils';
 import type { CompanyKey } from '@/lib/demo-data';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 const STORAGE_TYPES = [
   { value: 'مواد ارتزاقی', en: 'Foodstuffs' },
@@ -51,6 +51,7 @@ export default function WarehousesPage() {
   const { options: companyOptions, defaultCompany, showCompanyField } =
     useCompanyFormOptions();
   const warehouses = useOpsStore((s) => s.warehouseEntities);
+  const ports = useOpsStore((s) => s.ports);
   const lots = useOpsStore((s) => s.stockLots);
   const addWarehouse = useOpsStore((s) => s.addWarehouse);
   const removeWarehouse = useOpsStore((s) => s.removeWarehouse);
@@ -60,7 +61,14 @@ export default function WarehousesPage() {
   const [typeFilter, setTypeFilter] = useState('');
 
   const unitOptions = useMemo(() => unitSelectOptions(locale), [locale]);
-  const portOptions = useMemo(() => portSelectOptions(locale), [locale]);
+  const activePorts = useMemo(
+    () => ports.filter((p) => p.status === 'active' && matchesCompany(p.company, company)),
+    [ports, company]
+  );
+  const portOptions = useMemo(
+    () => portSelectOptions(locale, activePorts),
+    [locale, activePorts]
+  );
 
   const rows = useMemo(
     () => warehouses.filter((w) => matchesCompany(w.company, company)),
@@ -107,7 +115,7 @@ export default function WarehousesPage() {
     `${formatNumber(qty, 0)} ${unitLabel(unit, locale)}`;
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <FlowLinks
         steps={PURCHASE_FLOW_STEPS.map((s) => ({
           ...s,
@@ -140,8 +148,10 @@ export default function WarehousesPage() {
                 stockUnits: stockUnits.join(' · '),
               }))}
             />
-            <CompanySwitcher />
-            <Button onClick={() => setCreateOpen(true)}>
+            <Link href="/dashboard/ports">
+              <Button variant="outline">{tx('بندرها', 'Ports')}</Button>
+            </Link>
+            <Button onClick={() => setCreateOpen(true)} disabled={portOptions.length === 0}>
               <Plus className="ms-2 h-4 w-4" />
               {locale === 'en' ? 'New storage' : 'ذخیره جدید'}
             </Button>
@@ -149,7 +159,22 @@ export default function WarehousesPage() {
         }
       />
 
-      <Card className="rounded-2xl border-slate-200">
+      {portOptions.length === 0 ? (
+        <Card className="rounded-2xl border-amber-200 bg-amber-50/60">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-amber-950">
+            <p>
+              {tx(
+                'هنوز بندری ثبت نشده. اول در بخش بندرها یک بندر ایجاد کنید.',
+                'No ports yet. Create a port in Ports first.'
+              )}
+            </p>
+            <Link href="/dashboard/ports">
+              <Button size="sm">{tx('ایجاد بندر', 'Create port')}</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      ) : null}
+      <Card className="rounded-xl border-[var(--border)] bg-[var(--surface-primary)] shadow-none">
         <CardContent className="grid gap-3 p-4 sm:grid-cols-3">
           <div>
             <Label>{tx('فیلتر بندر', 'Filter by port')}</Label>
@@ -188,7 +213,7 @@ export default function WarehousesPage() {
       </Card>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card>
+        <Card className="rounded-xl bg-[var(--surface-primary)] shadow-none">
           <CardContent className="flex items-center gap-3 p-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
               <WarehouseIcon className="h-5 w-5" />
@@ -201,7 +226,7 @@ export default function WarehousesPage() {
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="rounded-xl bg-[var(--surface-primary)] shadow-none">
           <CardContent className="p-4">
             <p className="text-xs text-slate-500">
               {locale === 'en' ? 'Active lots' : 'لات‌های فعال'}
@@ -211,7 +236,7 @@ export default function WarehousesPage() {
             </p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="rounded-xl bg-[var(--surface-primary)] shadow-none">
           <CardContent className="p-4">
             <p className="text-xs text-slate-500">
               {locale === 'en' ? 'Units in use' : 'واحدهای فعال'}
@@ -242,7 +267,7 @@ export default function WarehousesPage() {
             <MobileRecordCard
               key={`card-${w.id}`}
               title={w.name}
-              subtitle={portLabel(w.port, locale) || w.location}
+              subtitle={portLabel(w.port, locale, activePorts) || w.location}
               badge={<Badge variant="muted">{w.type || tx('ذخیره', 'Storage')}</Badge>}
               metrics={[
                 {
@@ -266,7 +291,7 @@ export default function WarehousesPage() {
               ]}
               extra={
                 <>
-                  <ExtraRow label={tx('بندر', 'Port')} value={portLabel(w.port, locale) || '—'} />
+                  <ExtraRow label={tx('بندر', 'Port')} value={portLabel(w.port, locale, activePorts) || '—'} />
                   <ExtraRow
                     label={tx('واحد ظرفیت', 'Capacity unit')}
                     value={unitLabel(w.capacityUnit, locale)}
@@ -286,11 +311,13 @@ export default function WarehousesPage() {
         )}
       </div>
 
-      <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="bg-emerald-700 px-4 py-3 text-center text-lg font-bold text-white">
-          {locale === 'en' ? 'Storage list' : 'فهرست ذخایر'}
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar
+            title={locale === 'en' ? 'Storage list' : 'فهرست ذخایر'}
+            count={filtered.length}
+          />
         </div>
-        <CardContent className="px-0 pb-4 pt-0">
           <div className="table-scroll">
                 <Table>
                   <TableHeader>
@@ -326,7 +353,7 @@ export default function WarehousesPage() {
                             {w.name}
                           </Link>
                         </TableCell>
-                        <TableCell>{portLabel(w.port, locale) || '—'}</TableCell>
+                        <TableCell>{portLabel(w.port, locale, activePorts) || '—'}</TableCell>
                         <TableCell>
                           <Badge variant="muted">
                             {w.type || (locale === 'en' ? 'Storage' : 'ذخیره')}
@@ -357,8 +384,7 @@ export default function WarehousesPage() {
                   </TableBody>
                 </Table>
           </div>
-        </CardContent>
-      </div>
+      </SectionCard>
 
       <CompactFormDialog
         open={createOpen}
@@ -420,13 +446,22 @@ export default function WarehousesPage() {
         initial={{
           type: 'مواد ارتزاقی',
           capacityUnit: 'تن',
-          port: 'تورغندی',
+          port: portOptions[0]?.value || '',
           company: defaultCompany,
           capacity: '',
         }}
         submitLabel={t('save')}
         onSubmit={(v) => {
-          const port = v.port || 'تورغندی';
+          const port = (v.port || '').trim();
+          if (!port) {
+            window.alert(
+              tx(
+                'ابتدا بندر را در بخش بندرها ایجاد و اینجا انتخاب کنید.',
+                'Create a port under Ports, then select it here.'
+              )
+            );
+            return;
+          }
           addWarehouse({
             name: v.name.trim(),
             port,
@@ -439,6 +474,6 @@ export default function WarehousesPage() {
           });
         }}
       />
-    </div>
+    </PageShell>
   );
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n/store';
 
 export type KpiCardItem = {
   title: string;
@@ -29,6 +30,7 @@ const CARD_H_MOBILE = 176;
 const CARD_H_EMBEDDED = 208;
 
 export function KpiCardStack({ items, variant = 'mobile' }: Props) {
+  const { tx } = useI18n();
   const embedded = variant === 'embedded';
   const LAYER = embedded ? LAYER_EMBEDDED : LAYER_MOBILE;
   const CARD_H = embedded ? CARD_H_EMBEDDED : CARD_H_MOBILE;
@@ -42,6 +44,7 @@ export function KpiCardStack({ items, variant = 'mobile' }: Props) {
       const prev = Number(window.sessionStorage.getItem(STORAGE_KEY) ?? '-1');
       const next = Number.isFinite(prev) ? (prev + 1) % items.length : 0;
       window.sessionStorage.setItem(STORAGE_KEY, String(next));
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- session storage is external state read after hydration.
       setFront(next);
     } catch {
       setFront(0);
@@ -101,7 +104,7 @@ export function KpiCardStack({ items, variant = 'mobile' }: Props) {
             cycle();
           }
         }}
-        aria-label="کارت بعدی"
+        aria-label={tx('کارت بعدی', 'Next card')}
       >
         {items.map((item, i) => {
           const depth = (i - front + items.length) % items.length;
@@ -113,7 +116,7 @@ export function KpiCardStack({ items, variant = 'mobile' }: Props) {
             <article
               key={item.title}
               className={cn(
-                'absolute inset-x-0 overflow-hidden rounded-[22px] border outline-none transition-all duration-200',
+                'absolute inset-x-0 overflow-hidden rounded-[var(--radius-card)] border outline-none transition-all duration-200',
                 item.accent,
                 embedded ? 'bottom-0 top-auto' : 'top-0',
                 isFront && leaving && 'pointer-events-none opacity-0 -translate-x-16 scale-95'
@@ -139,7 +142,7 @@ export function KpiCardStack({ items, variant = 'mobile' }: Props) {
                 <div className="flex items-start justify-between gap-3">
                   <p
                     className={cn(
-                      'font-semibold text-white/85',
+                      'font-semibold text-[var(--text-inverse)]/85',
                       embedded ? 'text-sm sm:text-[15px]' : 'text-[15px]'
                     )}
                   >
@@ -147,16 +150,16 @@ export function KpiCardStack({ items, variant = 'mobile' }: Props) {
                   </p>
                   <span
                     className={cn(
-                      'flex shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/10',
+                      'flex shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-[var(--text-inverse)]/15 ring-1 ring-[var(--text-inverse)]/10',
                       embedded ? 'h-10 w-10 sm:h-11 sm:w-11' : 'h-11 w-11'
                     )}
                   >
-                    <Icon className="h-5 w-5 text-white" strokeWidth={1.7} />
+                    <Icon className="h-5 w-5 text-[var(--text-inverse)]" strokeWidth={1.7} />
                   </span>
                 </div>
                 <p
                   className={cn(
-                    'mt-3 font-extrabold tracking-tight text-white num leading-none sm:mt-4',
+                    'mt-3 font-extrabold tracking-tight text-[var(--text-inverse)] num leading-none sm:mt-4',
                     embedded ? 'text-[28px] sm:text-[32px]' : 'text-[34px]'
                   )}
                 >
@@ -171,7 +174,9 @@ export function KpiCardStack({ items, variant = 'mobile' }: Props) {
                 >
                   <Trend className="h-4 w-4" />
                   <span>{item.change}</span>
-                  <span className="font-normal text-white/50">نسبت به ماه قبل</span>
+                  <span className="font-normal text-[var(--text-inverse)]/50">
+                    {tx('نسبت به ماه قبل', 'Compared with last month')}
+                  </span>
                 </div>
               </div>
             </article>
@@ -187,7 +192,7 @@ export function KpiCardStack({ items, variant = 'mobile' }: Props) {
             onClick={() => setFront(i)}
             className={cn(
               'h-1.5 rounded-full outline-none transition-all focus:outline-none',
-              i === front ? cn('w-5', item.indicator) : 'w-1.5 bg-slate-300'
+              i === front ? cn('w-5', item.indicator) : 'w-1.5 bg-[var(--border)]'
             )}
           />
         ))}

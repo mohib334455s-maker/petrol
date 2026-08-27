@@ -15,13 +15,11 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import { cmrShipments } from '@/lib/demo-data';
 import { formatCurrency, formatNumber } from '@/lib/utils';
-import { BiLabel } from '@/components/shared/bi-label';
 import { useI18n } from '@/lib/i18n/store';
 
 const statusVariant: Record<string, 'success' | 'warning' | 'info' | 'muted' | 'danger'> = {
@@ -33,7 +31,7 @@ const statusVariant: Record<string, 'success' | 'warning' | 'info' | 'muted' | '
 };
 
 export default function DieselGydroPage() {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const { company } = useCompanyStore();
   const [year, setYear] = useState('all');
   const [location, setLocation] = useState('all');
@@ -65,32 +63,34 @@ export default function DieselGydroPage() {
     <div className="space-y-6 animate-fade-in">
       <PageHeader
         title={t('pageGydro')}
-        description="محموله‌های CMR دیزل گیدرو — فیلتر سال، محل، کالا، قرارداد و وضعیت"
+        description={tx(
+          'محموله‌های CMR دیزل گیدرو — فیلتر سال، محل، کالا، قرارداد و وضعیت',
+          'Diesel Gydro CMR shipments — filter by year, location, product, contract, and status'
+        )}
         actions={
           <>
             <ExportButtons
               filename="diesel-gydro"
-              title="دیزل گیدرو"
+              title={t('pageGydro')}
               columns={[
-                { key: 'number', label: 'شماره' },
-                { key: 'dateJalali', label: 'تاریخ' },
-                { key: 'loaderCompany', label: 'شرکت بارکننده' },
-                { key: 'wagonNumber', label: 'شماره واگن' },
-                { key: 'location', label: 'محل' },
-                { key: 'railwayCarriageNo', label: 'Railway Carriage No' },
-                { key: 'description', label: 'Description' },
-                { key: 'cmrWeight', label: 'CMR Weight' },
-                { key: 'netWeight', label: 'Net Weight' },
+                { key: 'number', label: tx('شماره', 'No.') },
+                { key: 'dateJalali', label: tx('تاریخ', 'Date') },
+                { key: 'loaderCompany', label: tx('شرکت بارکننده', 'Loader') },
+                { key: 'wagonNumber', label: tx('شماره واگن', 'Wagon no.') },
+                { key: 'location', label: tx('محل', 'Location') },
+                { key: 'railwayCarriageNo', label: tx('شماره واگن ریل', 'Railway carriage no.') },
+                { key: 'description', label: tx('توضیحات', 'Description') },
+                { key: 'cmrWeight', label: tx('وزن CMR', 'CMR weight') },
+                { key: 'netWeight', label: tx('وزن خالص', 'Net weight') },
                 { key: 'weightDiff', label: 'CMR-NW' },
-                { key: 'balance', label: 'Balance' },
-                { key: 'pricePerTon', label: 'Price/Ton' },
-                { key: 'totalPrice', label: 'Total Price' },
-                { key: 'status', label: 'وضعیت' },
-                { key: 'contractNumber', label: 'قرارداد' },
+                { key: 'balance', label: tx('بیلانس', 'Balance') },
+                { key: 'pricePerTon', label: tx('قیمت فی تن', 'Price/ton') },
+                { key: 'totalPrice', label: tx('قیمت مجموع', 'Total price') },
+                { key: 'status', label: tx('وضعیت', 'Status') },
+                { key: 'contractNumber', label: tx('قرارداد', 'Contract') },
               ]}
               rows={rows}
             />
-            <CompanySwitcher />
           </>
         }
       />
@@ -98,7 +98,7 @@ export default function DieselGydroPage() {
       <Card>
         <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
           <Select value={year} onChange={(e) => setYear(e.target.value)}>
-            <option value="all">همه سال‌ها</option>
+            <option value="all">{tx('همه سال‌ها', 'All years')}</option>
             {years.map((y) => (
               <option key={y} value={y}>
                 {y}
@@ -106,7 +106,7 @@ export default function DieselGydroPage() {
             ))}
           </Select>
           <Select value={location} onChange={(e) => setLocation(e.target.value)}>
-            <option value="all">همه محل‌ها</option>
+            <option value="all">{tx('همه محل‌ها', 'All locations')}</option>
             {locations.map((l) => (
               <option key={l} value={l}>
                 {l}
@@ -114,7 +114,7 @@ export default function DieselGydroPage() {
             ))}
           </Select>
           <Select value={product} onChange={(e) => setProduct(e.target.value)}>
-            <option value="all">همه کالاها</option>
+            <option value="all">{tx('همه کالاها', 'All products')}</option>
             {products.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -122,7 +122,7 @@ export default function DieselGydroPage() {
             ))}
           </Select>
           <Select value={contract} onChange={(e) => setContract(e.target.value)}>
-            <option value="all">همه قراردادها</option>
+            <option value="all">{tx('همه قراردادها', 'All contracts')}</option>
             {contracts.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -130,7 +130,7 @@ export default function DieselGydroPage() {
             ))}
           </Select>
           <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="all">همه وضعیت‌ها</option>
+            <option value="all">{tx('همه وضعیت‌ها', 'All statuses')}</option>
             {statuses.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -142,7 +142,7 @@ export default function DieselGydroPage() {
 
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">محموله‌های دیزل گیدرو</CardTitle>
+          <CardTitle className="text-base">{tx('محموله‌های دیزل گیدرو', 'Diesel Gydro shipments')}</CardTitle>
         </CardHeader>
         <CardContent className="px-0 pb-4 lg:pb-0">
           <ResponsiveData
@@ -151,26 +151,26 @@ export default function DieselGydroPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead><BiLabel fa="شماره" en="No." /></TableHead>
-                      <TableHead><BiLabel fa="تاریخ" en="Date" /></TableHead>
-                      <TableHead><BiLabel fa="شرکت بارکننده" en="Loader" /></TableHead>
-                      <TableHead><BiLabel fa="شماره واگن" en="Wagon no." /></TableHead>
-                      <TableHead><BiLabel fa="محل" en="Location" /></TableHead>
-                      <TableHead><BiLabel fa="شماره واگن ریل" en="Railway carriage" /></TableHead>
-                      <TableHead><BiLabel fa="توضیحات" en="Description" /></TableHead>
-                      <TableHead><BiLabel fa="وزن CMR" en="CMR weight" /></TableHead>
-                      <TableHead><BiLabel fa="وزن خالص" en="Net weight" /></TableHead>
-                      <TableHead><BiLabel fa="تفاوت CMR و خالص" en="CMR − NW" /></TableHead>
-                      <TableHead><BiLabel fa="بیلانس" en="Balance" /></TableHead>
-                      <TableHead><BiLabel fa="قیمت فی تن" en="Price / ton" /></TableHead>
-                      <TableHead><BiLabel fa="قیمت مجموع" en="Total price" /></TableHead>
-                      <TableHead><BiLabel fa="وضعیت محموله" en="Status" /></TableHead>
-                      <TableHead><BiLabel fa="قرارداد" en="Contract" /></TableHead>
+                      <TableHead>{tx('شماره', 'No.')}</TableHead>
+                      <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+                      <TableHead>{tx('شرکت بارکننده', 'Loader')}</TableHead>
+                      <TableHead>{tx('شماره واگن', 'Wagon no.')}</TableHead>
+                      <TableHead>{tx('محل', 'Location')}</TableHead>
+                      <TableHead>{tx('شماره واگن ریل', 'Railway carriage')}</TableHead>
+                      <TableHead>{tx('توضیحات', 'Description')}</TableHead>
+                      <TableHead>{tx('وزن CMR', 'CMR weight')}</TableHead>
+                      <TableHead>{tx('وزن خالص', 'Net weight')}</TableHead>
+                      <TableHead>{tx('تفاوت CMR و خالص', 'CMR − NW')}</TableHead>
+                      <TableHead>{tx('بیلانس', 'Balance')}</TableHead>
+                      <TableHead>{tx('قیمت فی تن', 'Price / ton')}</TableHead>
+                      <TableHead>{tx('قیمت مجموع', 'Total price')}</TableHead>
+                      <TableHead>{tx('وضعیت محموله', 'Status')}</TableHead>
+                      <TableHead>{tx('قرارداد', 'Contract')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {rows.length === 0 ? (
-                      <TableEmpty colSpan={15} message="محموله گیدرو یافت نشد" />
+                      <TableEmpty colSpan={15} message={tx('محموله گیدرو یافت نشد', 'No Gydro shipments found')} />
                     ) : null}
                     {rows.map((s) => (
                       <TableRow key={s.id}>
@@ -212,7 +212,9 @@ export default function DieselGydroPage() {
             }
             cards={
               rows.length === 0 ? (
-                <p className="py-10 text-center text-sm text-slate-500">محموله گیدرو یافت نشد</p>
+                <p className="py-10 text-center text-sm text-slate-500">
+                  {tx('محموله گیدرو یافت نشد', 'No Gydro shipments found')}
+                </p>
               ) : (
                 rows.map((s) => (
                   <MobileRecordCard
@@ -221,11 +223,11 @@ export default function DieselGydroPage() {
                     subtitle={`${s.loaderCompany} · ${s.dateJalali}`}
                     badge={<Badge variant={statusVariant[s.status] ?? 'muted'}>{s.status}</Badge>}
                     metrics={[
-                      { label: 'محل', value: s.location },
-                      { label: 'Net Weight', value: formatNumber(s.netWeight, 2) },
-                      { label: 'Total Price', value: formatCurrency(s.totalPrice, s.currency) },
+                      { label: tx('محل', 'Location'), value: s.location },
+                      { label: tx('وزن خالص', 'Net weight'), value: formatNumber(s.netWeight, 2) },
+                      { label: tx('قیمت مجموع', 'Total price'), value: formatCurrency(s.totalPrice, s.currency) },
                       {
-                        label: 'قرارداد',
+                        label: tx('قرارداد', 'Contract'),
                         value: s.contractId ? (
                           <Link
                             href={`/dashboard/contracts/${s.contractId}`}
@@ -240,13 +242,13 @@ export default function DieselGydroPage() {
                     ]}
                     extra={
                       <>
-                        <ExtraRow label="واگن" value={s.wagonNumber} />
-                        <ExtraRow label="Railway Carriage" value={s.railwayCarriageNo} />
-                        <ExtraRow label="Description" value={s.description} />
-                        <ExtraRow label="CMR Weight" value={formatNumber(s.cmrWeight, 2)} />
+                        <ExtraRow label={tx('واگن', 'Wagon')} value={s.wagonNumber} />
+                        <ExtraRow label={tx('واگن ریل', 'Railway carriage')} value={s.railwayCarriageNo} />
+                        <ExtraRow label={tx('توضیحات', 'Description')} value={s.description} />
+                        <ExtraRow label={tx('وزن CMR', 'CMR weight')} value={formatNumber(s.cmrWeight, 2)} />
                         <ExtraRow label="CMR-NW" value={formatNumber(s.weightDiff, 2)} />
-                        <ExtraRow label="Balance" value={formatNumber(s.balance, 2)} />
-                        <ExtraRow label="Price/Ton" value={formatCurrency(s.pricePerTon, s.currency)} />
+                        <ExtraRow label={tx('بیلانس', 'Balance')} value={formatNumber(s.balance, 2)} />
+                        <ExtraRow label={tx('قیمت فی تن', 'Price/ton')} value={formatCurrency(s.pricePerTon, s.currency)} />
                       </>
                     }
                   />

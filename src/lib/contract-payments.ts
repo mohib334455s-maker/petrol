@@ -11,6 +11,7 @@ export type ContractPayment = {
   method?: string;
   notes?: string;
   company: CompanyKey;
+  transactionId?: number;
 };
 
 export function contractValue(totalQty: number, pricePerUnit: number) {

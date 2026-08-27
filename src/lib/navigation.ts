@@ -7,7 +7,6 @@ import {
   DollarSign,
   Settings,
   Building2,
-  Truck,
   ShoppingCart,
   BarChart3,
   Ship,
@@ -59,9 +58,13 @@ export const navModules: NavModule[] = [
     soft: 'from-sky-500/15 to-sky-500/5',
     ring: 'ring-sky-200/70',
     children: [
+      { key: 'opsControlCenter', href: '/dashboard/operations/control-center' },
       { key: 'contractsList', href: '/dashboard/contracts' },
       { key: 'parties', href: '/dashboard/parties' },
-      { key: 'foreignContracts', href: '/dashboard/contracts/foreign-summary' },
+      { key: 'wagons', href: '/dashboard/wagons' },
+      { key: 'wagonUnload', href: '/dashboard/wagons/unload' },
+      { key: 'shortages', href: '/dashboard/shortages' },
+      { key: 'contractStockSummary', href: '/dashboard/contracts/foreign-summary' },
     ],
   },
   {
@@ -75,7 +78,6 @@ export const navModules: NavModule[] = [
       { key: 'purchaseOrders', href: '/dashboard/purchases' },
       { key: 'companyPurchases', href: '/dashboard/purchases/company' },
       { key: 'purchaseInvoices', href: '/dashboard/purchases/invoices' },
-      { key: 'purchaseReturns', href: '/dashboard/purchases/returns' },
     ],
   },
   {
@@ -87,6 +89,7 @@ export const navModules: NavModule[] = [
     ring: 'ring-amber-200/70',
     children: [
       { key: 'warehousesList', href: '/dashboard/warehouses' },
+      { key: 'ports', href: '/dashboard/ports' },
       { key: 'inventory', href: '/dashboard/inventory' },
       { key: 'loadingUnload', href: '/dashboard/warehouses/loading' },
       { key: 'transfers', href: '/dashboard/warehouses/transfers' },
@@ -102,10 +105,8 @@ export const navModules: NavModule[] = [
     soft: 'from-cyan-500/15 to-cyan-500/5',
     ring: 'ring-cyan-200/70',
     children: [
-      { key: 'foreignArrivals', href: '/dashboard/foreign-arrivals' },
-      { key: 'goodsArrivals', href: '/dashboard/goods-arrivals' },
-      { key: 'dieselGydro', href: '/dashboard/shipments/gydro' },
-      { key: 'transit', href: '/dashboard/transport/transit' },
+      { key: 'shipmentsCmr', href: '/dashboard/shipments' },
+      { key: 'transitWagons', href: '/dashboard/wagons?status=in_transit' },
     ],
   },
   {
@@ -156,21 +157,6 @@ export const navModules: NavModule[] = [
     children: [
       { key: 'suppliersList', href: '/dashboard/suppliers' },
       { key: 'payables', href: '/dashboard/finance/payables' },
-    ],
-  },
-  {
-    key: 'transport',
-    descKey: 'transportDesc',
-    icon: Truck,
-    accent: 'text-blue-600',
-    soft: 'from-blue-500/15 to-blue-500/5',
-    ring: 'ring-blue-200/70',
-    children: [
-      { key: 'wagons', href: '/dashboard/transport/wagons' },
-      { key: 'trucks', href: '/dashboard/transport/trucks' },
-      { key: 'drivers', href: '/dashboard/transport/drivers' },
-      { key: 'transportCompanies', href: '/dashboard/transport/companies' },
-      { key: 'customs', href: '/dashboard/transport/customs' },
     ],
   },
   {
@@ -225,6 +211,8 @@ export const navModules: NavModule[] = [
       { key: 'reportsCenter', href: '/dashboard/reports' },
       { key: 'executive', href: '/dashboard/reports/executive' },
       { key: 'aging', href: '/dashboard/reports/aging' },
+      { key: 'reportDesigner', href: '/dashboard/settings/report-designer' },
+      { key: 'dieselGydro', href: '/dashboard/shipments/gydro' },
     ],
   },
   {
@@ -245,11 +233,24 @@ export const navModules: NavModule[] = [
     ring: 'ring-slate-200/70',
     children: [
       { key: 'settingsHome', href: '/dashboard/settings' },
+      { key: 'systemGeneral', href: '/dashboard/settings/system' },
       { key: 'companies', href: '/dashboard/settings/companies' },
       { key: 'branches', href: '/dashboard/settings/branches' },
       { key: 'products', href: '/dashboard/settings/products' },
+      { key: 'currenciesRates', href: '/dashboard/settings/currencies' },
       { key: 'users', href: '/dashboard/settings/users' },
       { key: 'roles', href: '/dashboard/settings/roles' },
+      { key: 'approvalsCenter', href: '/dashboard/settings/approvals' },
+      { key: 'userActivity', href: '/dashboard/settings/activity' },
+      { key: 'recycleBin', href: '/dashboard/settings/recycle-bin' },
+      { key: 'backupRestore', href: '/dashboard/settings/backup' },
+      { key: 'systemHealth', href: '/dashboard/settings/system-health' },
+      { key: 'phonebook', href: '/dashboard/settings/phonebook' },
+      { key: 'notesCenter', href: '/dashboard/settings/notes' },
+      { key: 'smsCenter', href: '/dashboard/settings/sms' },
+      { key: 'reportDesigner', href: '/dashboard/settings/report-designer' },
+      { key: 'shortcuts', href: '/dashboard/settings/shortcuts' },
+      { key: 'reconciliation', href: '/dashboard/system/reconciliation' },
     ],
   },
 ];

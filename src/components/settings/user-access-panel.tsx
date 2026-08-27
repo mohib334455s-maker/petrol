@@ -47,18 +47,18 @@ function AccessBadges({
           <Badge variant="warning">{tx('بدون موبایل', 'No mobile')}</Badge>
         ) : null}
       </div>
-      <p className="text-xs leading-6 text-slate-500">{summary.companyDetail}</p>
+      <p className="text-xs leading-6 text-[var(--text-muted)]">{summary.companyDetail}</p>
       {!compact ? (
         <>
           <div>
-            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
               {tx('ماژول‌های اصلی', 'Main modules')}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {summary.moduleKeys.map((key) => (
                 <span
                   key={key}
-                  className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700"
+                  className="rounded-lg bg-[var(--surface-secondary)] px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)]"
                 >
                   {tn(key)}
                 </span>
@@ -66,14 +66,14 @@ function AccessBadges({
             </div>
           </div>
           <div>
-            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
               {tx('صفحات مجاز', 'Allowed pages')}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {summary.pageKeys.map((key) => (
                 <span
                   key={key}
-                  className="rounded-lg border border-teal-100 bg-teal-50/80 px-2 py-1 text-[11px] font-medium text-teal-800"
+                  className="rounded-lg border border-[var(--accent)]/20 bg-[var(--accent-soft)] px-2 py-1 text-[11px] font-medium text-[var(--accent)]"
                 >
                   {tn(key)}
                 </span>
@@ -113,13 +113,13 @@ export function UserAccessCard({
   );
 
   return (
-    <Card className={cn('border-slate-200 shadow-none', className)}>
+    <Card className={cn('border-[var(--border)] shadow-none', className)}>
       <CardContent className="p-5">
         {title ? (
           <div className="mb-3">
-            <p className="text-sm font-extrabold text-slate-900">{title}</p>
+            <p className="text-sm font-extrabold text-[var(--text-primary)]">{title}</p>
             {subtitle ? (
-              <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">{subtitle}</p>
             ) : null}
           </div>
         ) : null}
@@ -150,21 +150,21 @@ export function RoleAccessMatrix() {
   );
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200">
+    <div className="overflow-hidden rounded-xl border border-[var(--border)]">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-sm">
           <thead>
-            <tr className="border-b bg-slate-50 text-right">
-              <th className="px-4 py-3 font-bold text-slate-700">
+            <tr className="border-b bg-[var(--surface-secondary)] text-right">
+              <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">
                 {tx('نقش', 'Role')}
               </th>
-              <th className="px-4 py-3 font-bold text-slate-700">
+              <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">
                 {tx('شرکت (نمونه)', 'Company (sample)')}
               </th>
-              <th className="px-4 py-3 font-bold text-slate-700">
+              <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">
                 {tx('ماژول‌ها', 'Modules')}
               </th>
-              <th className="px-4 py-3 font-bold text-slate-700">
+              <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">
                 {tx('صلاحیت‌ها', 'Permissions')}
               </th>
             </tr>
@@ -172,10 +172,10 @@ export function RoleAccessMatrix() {
           <tbody>
             {rows.map((row) => (
               <tr key={row.role} className="border-b last:border-0">
-                <td className="px-4 py-3 align-top font-semibold text-slate-900">
+                <td className="px-4 py-3 align-top font-semibold text-[var(--text-primary)]">
                   {row.roleTitle}
                 </td>
-                <td className="px-4 py-3 align-top text-xs text-slate-600">
+                <td className="px-4 py-3 align-top text-xs text-[var(--text-secondary)]">
                   {row.companyTitle}
                 </td>
                 <td className="px-4 py-3 align-top">
@@ -183,19 +183,19 @@ export function RoleAccessMatrix() {
                     {row.moduleKeys.slice(0, 8).map((key) => (
                       <span
                         key={key}
-                        className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+                        className="rounded-md bg-[var(--surface-secondary)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]"
                       >
                         {tn(key)}
                       </span>
                     ))}
                     {row.moduleKeys.length > 8 ? (
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-[var(--text-muted)]">
                         +{row.moduleKeys.length - 8}
                       </span>
                     ) : null}
                   </div>
                 </td>
-                <td className="px-4 py-3 align-top text-xs text-slate-600">
+                <td className="px-4 py-3 align-top text-xs text-[var(--text-secondary)]">
                   <div className="space-y-1">
                     <div>
                       {row.canManageUsers
@@ -207,7 +207,7 @@ export function RoleAccessMatrix() {
                         ? tx('✓ مفاد و ضرر', '✓ Profit & loss')
                         : tx('✗ بدون مفاد و ضرر', '✗ No P&L')}
                     </div>
-                    <div className="text-slate-400">
+                    <div className="text-[var(--text-muted)]">
                       {tx('صفحات', 'Pages')}: {row.pageKeys.length}
                     </div>
                   </div>

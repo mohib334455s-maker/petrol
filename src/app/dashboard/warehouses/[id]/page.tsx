@@ -1,11 +1,12 @@
 'use client';
 
-import { use, useMemo } from 'react';
+import { use, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Boxes, Wallet } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { PageHeader } from '@/components/shared/page-header';
+import { DetailPageShell } from '@/components/design-system';
+import { MetricStrip } from '@/components/ops/ops-ui';
 import { useOpsStore } from '@/lib/ops-store';
 import { cashNet } from '@/lib/storage-ledger';
 import { portLabel, unitLabel } from '@/lib/catalog-master';
@@ -20,7 +21,9 @@ export default function StorageChoicePage({
   const { id } = use(params);
   const warehouseId = Number(id);
   const { tx, locale } = useI18n();
+  const [tab, setTab] = useState('overview');
   const warehouseEntities = useOpsStore((s) => s.warehouseEntities);
+  const ports = useOpsStore((s) => s.ports);
   const stockLotsAll = useOpsStore((s) => s.stockLots);
   const storageGoodsMovesAll = useOpsStore((s) => s.storageGoodsMoves);
   const storageCashEntriesAll = useOpsStore((s) => s.storageCashEntries);
@@ -56,108 +59,117 @@ export default function StorageChoicePage({
   const cashBal = cash.reduce((s, e) => s + cashNet(e), 0);
   const capacityUnit = warehouse.capacityUnit || lots[0]?.unit || 'تن';
   const port = warehouse.port || warehouse.location || '';
+  const portText = portLabel(port, locale, ports) || '—';
+
+  const tabs = [
+    { id: 'overview', label: tx('نمای کلی', 'Overview') },
+    { id: 'goods', label: tx('بخش جنسی', 'Goods') },
+    { id: 'cash', label: tx('بخش نقدی', 'Cash') },
+  ];
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <PageHeader
-        title={warehouse.name}
-        description={tx(
-          `بندر: ${portLabel(port, locale) || '—'} · ظرفیت: ${formatNumber(warehouse.capacity || 0, 0)} ${unitLabel(capacityUnit, locale)} · ${warehouse.type || 'ذخیره'}`,
-          `Port: ${portLabel(port, locale) || '—'} · Capacity: ${formatNumber(warehouse.capacity || 0, 0)} ${unitLabel(capacityUnit, locale)} · ${warehouse.type || 'Storage'}`
-        )}
-        actions={
+    <DetailPageShell
+      hero={{
+        title: warehouse.name,
+        subtitle: tx(
+          `بندر: ${portText} · ظرفیت: ${formatNumber(warehouse.capacity || 0, 0)} ${unitLabel(capacityUnit, locale)} · ${warehouse.type || 'ذخیره'}`,
+          `Port: ${portText} · Capacity: ${formatNumber(warehouse.capacity || 0, 0)} ${unitLabel(capacityUnit, locale)} · ${warehouse.type || 'Storage'}`
+        ),
+        meta: [
+          { label: tx('بندر', 'Port'), value: portText },
+          { label: tx('نوع', 'Type'), value: warehouse.type || tx('ذخیره', 'Storage') },
+          { label: tx('حرکت‌ها', 'Movements'), value: String(moves.length) },
+        ],
+        metrics: [
+          {
+            label: tx('ظرفیت', 'Capacity'),
+            value: `${formatNumber(warehouse.capacity || 0, 0)} ${unitLabel(capacityUnit, locale)}`,
+          },
+          {
+            label: tx('موجودی فعلی', 'Current stock'),
+            value: `${formatNumber(qty, 3)} ${unitLabel(capacityUnit, locale)}`,
+            tone: 'success',
+          },
+          { label: tx('مانده نقدی', 'Cash balance'), value: formatCurrency(cashBal) },
+          { label: tx('اقلام نقدی', 'Cash lines'), value: String(cash.length) },
+        ],
+        actions: (
           <Link href="/dashboard/warehouses">
             <Button variant="outline" size="sm">
-              <ArrowRight className="ml-2 h-4 w-4" />
+              <ArrowRight className="ms-2 h-4 w-4" />
               {tx('فهرست ذخایر', 'Storage list')}
             </Button>
           </Link>
-        }
-      />
+        ),
+      }}
+      tabs={tabs}
+      activeTab={tab}
+      onTabChange={setTab}
+    >
+      {tab === 'overview' ? (
+        <MetricStrip items={[
+          { label: tx('بندر', 'Port'), value: portText },
+          { label: tx('حرکت‌های جنسی', 'Goods movements'), value: moves.length },
+          { label: tx('اقلام نقدی', 'Cash lines'), value: cash.length },
+        ]} />
+      ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">{tx('بندر', 'Port')}</p>
-            <p className="mt-1 font-bold">{portLabel(port, locale) || '—'}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">{tx('ظرفیت', 'Capacity')}</p>
-            <p className="mt-1 font-bold num">
-              {formatNumber(warehouse.capacity || 0, 0)}{' '}
-              <span className="text-sm font-medium text-slate-500">
-                {unitLabel(capacityUnit, locale)}
-              </span>
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">{tx('موجودی فعلی', 'Current stock')}</p>
-            <p className="mt-1 font-bold num">
-              {formatNumber(qty, 3)}{' '}
-              <span className="text-sm font-medium text-slate-500">
-                {unitLabel(capacityUnit, locale)}
-              </span>
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className={`grid gap-4 ${tab === 'overview' ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+        {tab !== 'cash' ? (
         <Link href={`/dashboard/warehouses/${warehouseId}/goods`} className="block">
-          <Card className="h-full rounded-[24px] border-slate-200 transition hover:border-teal-300 hover:shadow-lg">
+          <Card className="h-full border-[var(--border)] bg-[var(--card-bg)] transition hover:border-[var(--accent)]/40">
             <CardContent className="flex flex-col gap-4 p-6">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
                 <Boxes className="h-7 w-7" />
               </span>
               <div>
                 <h2 className="text-xl font-extrabold">{tx('بخش جنسی', 'Goods section')}</h2>
-                <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                <p className="mt-1 text-sm leading-relaxed text-[var(--text-muted)]">
                   {tx(
                     'تخلیه به ذخیره و بارگیری از ذخیره. موجودی با واحد کالا (تن، کارتن، خریطه…).',
                     'Unload into the depot and load out. Stock uses each product unit (ton, carton, bag…).'
                   )}
                 </p>
               </div>
-              <p className="num text-2xl font-extrabold text-slate-900">
+              <p className="num text-2xl font-extrabold text-[var(--text-primary)]">
                 {formatNumber(qty, 3)}
-                <span className="ms-2 text-sm font-medium text-slate-500">
+                <span className="ms-2 text-sm font-medium text-[var(--text-muted)]">
                   {unitLabel(capacityUnit, locale)}
                 </span>
               </p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 {tx(`${moves.length} حرکت ثبت‌شده`, `${moves.length} movement(s)`)}
               </p>
             </CardContent>
           </Card>
         </Link>
+        ) : null}
 
+        {tab !== 'goods' ? (
         <Link href={`/dashboard/warehouses/${warehouseId}/cash`} className="block">
-          <Card className="h-full rounded-[24px] border-slate-200 transition hover:border-sky-300 hover:shadow-lg">
+          <Card className="h-full border-[var(--border)] bg-[var(--card-bg)] transition hover:border-[var(--accent)]/40">
             <CardContent className="flex flex-col gap-4 p-6">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-50 text-sky-700">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--info-soft)] text-[var(--info)]">
                 <Wallet className="h-7 w-7" />
               </span>
               <div>
                 <h2 className="text-xl font-extrabold">{tx('بخش نقدی', 'Cash section')}</h2>
-                <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                <p className="mt-1 text-sm leading-relaxed text-[var(--text-muted)]">
                   {tx(
                     'طلب و پرداخت ذخیره، و سنجش کرایه ذخیره.',
                     'Storage claims, payments, and storage rent assessment.'
                   )}
                 </p>
               </div>
-              <p className="num text-2xl font-extrabold text-slate-900">{formatCurrency(cashBal)}</p>
-              <p className="text-xs text-slate-400">
+              <p className="num text-2xl font-extrabold text-[var(--text-primary)]">{formatCurrency(cashBal)}</p>
+              <p className="text-xs text-[var(--text-muted)]">
                 {tx(`${cash.length} قلم نقدی`, `${cash.length} cash line(s)`)}
               </p>
             </CardContent>
           </Card>
         </Link>
+        ) : null}
       </div>
-    </div>
+    </DetailPageShell>
   );
 }

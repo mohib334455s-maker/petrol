@@ -99,142 +99,139 @@ async function brandHeaderHtml(opts: {
   const dataUri = await logoDataUri(opts.company);
   const logoBlock = dataUri
     ? `<img src="${dataUri}" alt="${escapeHtml(brand)}" class="logo" />`
-    : `<div class="logo-fallback">${escapeHtml(brand.slice(0, 2))}</div>`;
-  const isTurkmen = opts.company === 'turkmen';
-  const headerClass = isTurkmen ? 'turkmen' : 'arya';
+    : `<div class="logo-fallback">${escapeHtml(brand.slice(0, 1))}</div>`;
 
   return `
-  <header class="brand-header ${headerClass}">
-    <div class="logo-wrap">${logoBlock}</div>
-    <div class="brand-text">
-      <h1>${escapeHtml(opts.title)}</h1>
-      ${opts.subtitle ? `<p class="sub">${escapeHtml(opts.subtitle)}</p>` : ''}
-      <p class="meta">${escapeHtml(brand)} · تاریخ چاپ: ${new Date().toLocaleString('fa-IR')}</p>
+  <header class="doc-header">
+    <div class="doc-header-main">
+      <div class="logo-wrap">${logoBlock}</div>
+      <div class="brand-text">
+        <p class="company">${escapeHtml(brand)}</p>
+        <h1>${escapeHtml(opts.title)}</h1>
+        ${opts.subtitle ? `<p class="sub">${escapeHtml(opts.subtitle)}</p>` : ''}
+      </div>
     </div>
+    <p class="print-meta">تاریخ چاپ: ${new Date().toLocaleString('fa-AF')}</p>
   </header>`;
 }
 
 const PRINT_CSS = `
   * { box-sizing: border-box; }
-  @page { size: A4 landscape; margin: 12mm; }
+  @page { size: A4 landscape; margin: 10mm; }
   body {
     font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
-    padding: 28px 32px;
-    color: #0f172a;
+    padding: 16px 20px;
+    color: #111827;
     margin: 0;
     background: #fff;
-    line-height: 1.45;
+    line-height: 1.4;
+    font-size: 11px;
   }
-  .brand-header {
-    display: flex; align-items: center; gap: 24px;
-    padding: 20px 24px; border-radius: 18px; margin-bottom: 24px;
-    border: 1px solid #cbd5e1;
+  .doc-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 2px solid #111827;
   }
-  .brand-header.turkmen {
-    background: linear-gradient(135deg, #020617 0%, #064e3b 55%, #047857 100%);
-    border-color: #065f46; color: #fff;
-  }
-  .brand-header.arya {
-    background: linear-gradient(135deg, #0369a1 0%, #1e3a8a 55%, #0ea5e9 100%);
-    border-color: #0284c7; color: #fff;
-  }
+  .doc-header-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
   .logo-wrap {
-    width: 168px; height: 80px; border-radius: 12px;
-    display: flex; align-items: center; justify-content: center; overflow: visible;
-    flex-shrink: 0; background: transparent;
+    width: 72px; height: 56px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
   }
-  .logo {
-    max-width: 100%; max-height: 100%; object-fit: contain;
-    background: transparent !important;
-  }
+  .logo { max-width: 100%; max-height: 100%; object-fit: contain; }
   .logo-fallback {
-    width: 72px; height: 72px; border-radius: 14px; background: rgba(255,255,255,0.92);
-    color: #0f766e; font-weight: 800; display: flex; align-items: center;
-    justify-content: center; font-size: 22px; flex-shrink: 0;
+    width: 48px; height: 48px; border: 1px solid #d1d5db;
+    color: #111827; font-weight: 800; display: flex; align-items: center;
+    justify-content: center; font-size: 16px;
   }
-  .brand-text h1 { font-size: 22px; margin: 0 0 6px; font-weight: 800; }
-  .brand-text .sub { font-size: 14px; margin: 0 0 6px; opacity: 0.92; font-weight: 500; }
-  .brand-text .meta { font-size: 11px; margin: 0; opacity: 0.78; }
+  .brand-text .company {
+    margin: 0 0 2px; font-size: 11px; font-weight: 700; color: #374151;
+  }
+  .brand-text h1 {
+    margin: 0; font-size: 16px; font-weight: 800; color: #111827;
+  }
+  .brand-text .sub {
+    margin: 3px 0 0; font-size: 11px; color: #6b7280; font-weight: 500;
+  }
+  .print-meta {
+    margin: 0; font-size: 10px; color: #6b7280; white-space: nowrap;
+  }
   h2 {
-    font-size: 14px; margin: 24px 0 12px; color: #334155;
-    font-weight: 700; border-right: 4px solid #0d9488; padding-right: 10px;
+    font-size: 12px; margin: 16px 0 8px; color: #111827;
+    font-weight: 700;
   }
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
   .kpi {
-    border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px;
-    background: linear-gradient(180deg, #f8fafc 0%, #fff 100%);
+    border: 1px solid #d1d5db; padding: 8px 10px; background: #f9fafb;
   }
-  .kpi .label { font-size: 10px; color: #64748b; font-weight: 600; }
-  .kpi .value { font-size: 16px; font-weight: 800; margin-top: 6px; color: #0f172a; }
+  .kpi .label { font-size: 9px; color: #6b7280; font-weight: 600; }
+  .kpi .value { font-size: 13px; font-weight: 800; margin-top: 4px; color: #111827; }
   table {
-    width: 100%; border-collapse: separate; border-spacing: 0;
-    font-size: 11px; border-radius: 12px; overflow: hidden;
-    border: 1px solid #cbd5e1;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+    border: 1px solid #111827;
   }
-  th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; text-align: right; }
+  th, td {
+    border: 1px solid #9ca3af;
+    padding: 5px 7px;
+    text-align: right;
+    vertical-align: top;
+  }
   th {
-    background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%);
-    font-weight: 700; color: #334155; font-size: 10px;
+    background: #f3f4f6;
+    font-weight: 700;
+    color: #111827;
+    font-size: 9px;
   }
-  tr:last-child td { border-bottom: none; }
-  tr:nth-child(even) td { background: #f8fafc; }
+  tbody tr:nth-child(even) td { background: #fafafa; }
   .doc-sheet {
-    max-width: 820px; margin: 0 auto; border: 2px solid #cbd5e1;
-    border-radius: 20px; padding: 28px; background: #fff;
+    max-width: 820px; margin: 0 auto; border: 1px solid #9ca3af;
+    padding: 20px; background: #fff;
   }
   .doc-title {
-    text-align: center; font-size: 20px; font-weight: 800;
-    margin: 0 0 20px; color: #0f766e;
+    text-align: center; font-size: 16px; font-weight: 800;
+    margin: 0 0 16px; color: #111827;
   }
   .doc-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px;
-    margin-bottom: 24px; font-size: 13px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px;
+    margin-bottom: 16px; font-size: 12px;
   }
-  .doc-grid .lbl { color: #64748b; font-size: 11px; margin-bottom: 2px; }
-  .doc-grid .val { font-weight: 700; color: #0f172a; }
+  .doc-grid .lbl { color: #6b7280; font-size: 10px; margin-bottom: 2px; }
+  .doc-grid .val { font-weight: 700; color: #111827; }
   .amount-box {
-    margin: 20px 0; padding: 16px 20px; border-radius: 14px;
-    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
-    border: 1px solid #99f6e4; text-align: center;
+    margin: 14px 0; padding: 12px 16px;
+    border: 1px solid #9ca3af; text-align: center; background: #f9fafb;
   }
-  .amount-box .lbl { font-size: 12px; color: #0f766e; font-weight: 600; }
-  .amount-box .val { font-size: 26px; font-weight: 900; color: #065f46; margin-top: 4px; }
+  .amount-box .lbl { font-size: 11px; color: #374151; font-weight: 600; }
+  .amount-box .val { font-size: 20px; font-weight: 800; color: #111827; margin-top: 4px; }
   .signatures {
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px;
-    margin-top: 36px; padding-top: 20px; border-top: 1px dashed #cbd5e1;
-    font-size: 12px; color: #64748b; text-align: center;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;
+    margin-top: 28px; padding-top: 14px; border-top: 1px solid #d1d5db;
+    font-size: 11px; color: #6b7280; text-align: center;
   }
   .signatures .line {
-    margin-top: 48px; border-top: 1px solid #94a3b8; padding-top: 8px;
-    font-weight: 600; color: #334155;
+    margin-top: 40px; border-top: 1px solid #6b7280; padding-top: 6px;
+    font-weight: 600; color: #374151;
   }
   .footer {
-    margin-top: 32px; padding-top: 14px; border-top: 1px dashed #cbd5e1;
-    font-size: 10px; color: #64748b; display: flex; justify-content: space-between;
+    margin-top: 18px; padding-top: 8px; border-top: 1px solid #d1d5db;
+    font-size: 9px; color: #6b7280; display: flex; justify-content: space-between;
+  }
+  .text-summary {
+    padding: 8px 10px; margin-bottom: 12px;
+    border: 1px solid #d1d5db; background: #f9fafb; font-size: 11px;
   }
   @media print {
     body { padding: 0; }
-    .brand-header, .kpi, th, .amount-box, .logo-wrap, .text-block {
+    th, .kpi, .amount-box, .logo-wrap, .text-summary {
       -webkit-print-color-adjust: exact; print-color-adjust: exact;
     }
-    .doc-sheet { border: none; box-shadow: none; }
-  }
-  .text-doc { max-width: 820px; margin: 0 auto; }
-  .text-block {
-    margin-bottom: 18px; padding: 16px 18px;
-    border: 1px solid #e2e8f0; border-radius: 14px;
-    background: #fff; line-height: 1.75; font-size: 13px;
-  }
-  .text-block h3 {
-    margin: 0 0 10px; font-size: 15px; font-weight: 800; color: #0f766e;
-    border-bottom: 1px dashed #cbd5e1; padding-bottom: 8px;
-  }
-  .text-block p { margin: 4px 0; color: #334155; }
-  .text-block .lbl { color: #64748b; font-weight: 600; }
-  .text-sep { border: none; border-top: 2px dashed #cbd5e1; margin: 20px 0; }
-  .text-summary {
-    padding: 14px 18px; border-radius: 14px; margin-bottom: 20px;
-    background: #f8fafc; border: 1px solid #e2e8f0; font-size: 13px;
+    .doc-sheet { border: none; }
   }
 `;
 
@@ -343,7 +340,7 @@ export type ContractExportData = {
 };
 
 function n(v: number | undefined) {
-  return Number(v || 0).toLocaleString('fa-IR');
+  return Number(v || 0).toLocaleString('fa-AF');
 }
 
 function money(v: number | undefined) {
@@ -375,60 +372,44 @@ export type ContractListExportRow = {
   contractValue?: number;
 };
 
-/** Text-based PDF for contracts list page (no table/cards). */
+/** Table-based PDF for contracts list page. */
 export async function exportContractsListDocument(
   rows: ContractListExportRow[],
   opts: { company?: string; title?: string }
 ) {
   const title = opts.title || 'خلاصه قراردادها';
-  const companyLabel = companyBrandName(opts.company, 'fa');
-  const headerHtml = await brandHeaderHtml({
-    title,
-    subtitle: 'خروجی متنی — هر قرارداد به‌صورت پاراگراف',
+  const columns: ExportColumn[] = [
+    { key: 'number', label: 'شماره' },
+    { key: 'supplierName', label: 'طرف قرارداد' },
+    { key: 'product', label: 'کالا' },
+    { key: 'totalQty', label: 'مقدار کل' },
+    { key: 'arrived', label: 'آمد' },
+    { key: 'unloaded', label: 'تخلیه' },
+    { key: 'sold', label: 'فروش' },
+    { key: 'sellable', label: 'قابل فروش' },
+    { key: 'transit', label: 'ترانزیت' },
+    { key: 'paidAmount', label: 'پرداخت' },
+    { key: 'paidPercent', label: '٪ پرداخت' },
+    { key: 'status', label: 'وضعیت' },
+  ];
+  const exportRows: ExportRow[] = rows.map((r) => ({
+    number: r.number,
+    supplierName: r.supplierName,
+    product: r.product,
+    totalQty: r.totalQty,
+    arrived: r.arrived,
+    unloaded: r.unloaded,
+    sold: r.sold,
+    sellable: r.sellable,
+    transit: r.transit,
+    paidAmount: r.paidAmount ?? 0,
+    paidPercent: `${r.paidPercent ?? 0}%`,
+    status: r.status === 'inactive' ? 'غیرفعال' : r.status || 'فعال',
+  }));
+  await exportToPdf(title, columns, exportRows, {
     company: opts.company,
+    subtitle: `تعداد: ${rows.length}`,
   });
-
-  const totalQty = rows.reduce((s, r) => s + Number(r.totalQty || 0), 0);
-  const totalPaid = rows.reduce((s, r) => s + Number(r.paidAmount || 0), 0);
-
-  const blocks = rows
-    .map(
-      (r, i) => `
-    <div class="text-block">
-      <h3>${i + 1}. قرارداد ${escapeHtml(r.number)}</h3>
-      <p><span class="lbl">طرف قرارداد:</span> ${escapeHtml(r.supplierName)}</p>
-      <p><span class="lbl">کالا:</span> ${escapeHtml(r.product)} · <span class="lbl">محل:</span> ${escapeHtml(r.location || '—')}</p>
-      <p><span class="lbl">مقدار کل:</span> ${n(r.totalQty)} تن · <span class="lbl">آمد:</span> ${n(r.arrived)} · <span class="lbl">تخلیه:</span> ${n(r.unloaded)} · <span class="lbl">فروش:</span> ${n(r.sold)}</p>
-      <p><span class="lbl">قابل فروش:</span> ${n(r.sellable)} · <span class="lbl">ترانزیت:</span> ${n(r.transit)} · <span class="lbl">وضعیت:</span> ${r.status === 'inactive' ? 'غیرفعال' : 'فعال'}</p>
-      <p><span class="lbl">ارزش قرارداد:</span> ${money(r.contractValue)} · <span class="lbl">پرداخت‌شده:</span> ${money(r.paidAmount)} (${r.paidPercent ?? 0}٪)</p>
-    </div>`
-    )
-    .join('<hr class="text-sep" />');
-
-  const html = `<!DOCTYPE html>
-<html lang="fa" dir="rtl">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(title)}</title>
-  <style>${PRINT_CSS}</style>
-</head>
-<body>
-  ${headerHtml}
-  <div class="text-doc">
-    <div class="text-summary">
-      <p><strong>تعداد قرارداد:</strong> ${rows.length} · <strong>مجموع مقدار:</strong> ${n(totalQty)} تن · <strong>مجموع پرداخت:</strong> ${money(totalPaid)}</p>
-    </div>
-    ${blocks || '<p class="text-block">قراردادی ثبت نشده است.</p>'}
-  </div>
-  <div class="footer">
-    <span>${escapeHtml(title)} · ${escapeHtml(companyLabel)}</span>
-    <span>ERP System</span>
-  </div>
-  ${printScript()}
-</body>
-</html>`;
-
-  openPrintHtml(html);
 }
 
 /** Full printable text document for a single contract. */
@@ -519,7 +500,7 @@ export type ExchangeRemittancePrint = {
 };
 
 function fmtMoney(v: number) {
-  return Number(v || 0).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
+  return Number(v || 0).toLocaleString('fa-AF', { maximumFractionDigits: 2 });
 }
 
 /** Printable remittance / withdrawal slip for exchange transactions. */
@@ -572,7 +553,7 @@ export async function exportExchangeRemittance(data: ExchangeRemittancePrint) {
     <div class="signatures">
       <div><div class="line">امضاء صادرکننده</div></div>
       <div><div class="line">امضاء دریافت‌کننده</div></div>
-      <div><div class="line">تأیید مدیریت</div></div>
+      <div><div class="line">تایید مدیریت</div></div>
     </div>
   </div>
   <div class="footer">

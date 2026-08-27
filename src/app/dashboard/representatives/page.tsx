@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Handshake, Plus, Search, Wallet, Boxes } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,12 +32,8 @@ export default function RepresentativesPage() {
   const rows = useOpsStore((s) => s.representatives);
   const setRepresentatives = useOpsStore((s) => s.setRepresentatives);
   const [query, setQuery] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
   const [draft, setDraft] = useState({ name: '', code: '', region: '', phone: '' });
-
-  useEffect(() => {
-    if (searchParams.get('new') === '1') setCreateOpen(true);
-  }, [searchParams]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,7 +98,7 @@ export default function RepresentativesPage() {
         ].map((k) => {
           const Icon = k.icon;
           return (
-            <Card key={k.label} className="rounded-[22px] border-slate-100 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
+            <Card key={k.label} className="rounded-xl border-[var(--border)] shadow-sm">
               <CardContent className="flex items-center gap-3 p-4">
                 <span className={cn('flex h-11 w-11 items-center justify-center rounded-2xl', k.tone)}>
                   <Icon className="h-5 w-5" strokeWidth={1.7} />
@@ -119,8 +115,8 @@ export default function RepresentativesPage() {
         })}
       </div>
 
-      <Card className="overflow-hidden rounded-[22px] border-slate-100">
-        <CardHeader className="flex-col gap-3 space-y-0 border-b border-slate-100 bg-slate-50/40 pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="overflow-hidden rounded-xl border-[var(--border)]">
+        <CardHeader className="flex-col gap-3 space-y-0 border-b border-[var(--border-subtle)] bg-[var(--surface-secondary)] pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">{t('pageRepresentatives')}</CardTitle>
             <p className="mt-0.5 text-xs text-slate-500">

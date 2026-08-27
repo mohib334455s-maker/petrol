@@ -15,7 +15,6 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
@@ -54,6 +53,7 @@ export default function ForeignContractSummaryPage() {
   const arrivals = useOpsStore(
     (s) => (s.lists.foreignArrivals ?? EMPTY) as OpsRow[]
   );
+  const defaultUnit = tx('تن', 'tons');
 
   const rows = useMemo((): ForeignRow[] => {
     const live = contracts
@@ -89,7 +89,7 @@ export default function ForeignContractSummaryPage() {
           contractNumber: c.number,
           product: c.product || c.productCode || '—',
           contractQty: c.totalQty || 0,
-          unit: c.unit || 'تن',
+          unit: c.unit || defaultUnit,
           location: c.location || '—',
           arrivedWagons: c.wagons || arrivalRows.length,
           unloaded,
@@ -105,21 +105,21 @@ export default function ForeignContractSummaryPage() {
         };
       });
     return live;
-  }, [contracts, parties, arrivals, company]);
+  }, [contracts, parties, arrivals, company, defaultUnit]);
 
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title={t('pageForeignContracts')}
+        title={tx('وارده خارجی / CMR', 'Foreign arrivals / CMR')}
         description={tx(
-          'راپور خارجی زنده از قراردادها + وارده‌ها — آمد، تخلیه، فروش، موجودی و باقی',
-          'Live foreign report from contracts + arrivals — arrived, unload, sold, stock, remaining'
+          'نمای لجستیکی وارده: محموله، مرز، وزن و تخلیه — موجودی مالی قرارداد در صفحه خلاصه قرارداد و تب مالی.',
+          'Logistics view: shipment, border, weight, unload — contract finance lives on Contract summary & Finance tab.'
         )}
         actions={
           <>
             <ExportButtons
-              filename="foreign-contract-summary"
-              title={tx('خلاصه قرارداد خارجی', 'Foreign contract summary')}
+              filename="foreign-arrivals"
+              title={tx('وارده خارجی', 'Foreign arrivals')}
               company={company}
               columns={[
                 { key: 'supplier', label: tx('شرکت طرف', 'Counterparty') },
@@ -141,7 +141,6 @@ export default function ForeignContractSummaryPage() {
               ]}
               rows={rows}
             />
-            <CompanySwitcher />
             <Link href="/dashboard/foreign-arrivals">
               <Button variant="outline">{tx('وارده خارجی', 'Foreign arrivals')}</Button>
             </Link>
@@ -177,7 +176,7 @@ export default function ForeignContractSummaryPage() {
         </Card>
       </div>
 
-      <Card className="rounded-[22px] shadow-none">
+      <Card className="rounded-2xl shadow-none">
         <CardHeader className="pb-2">
           <CardTitle className="text-base">
             {tx('خلاصه قراردادهای خارجی', 'Foreign contracts summary')}

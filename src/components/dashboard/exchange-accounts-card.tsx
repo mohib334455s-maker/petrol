@@ -27,18 +27,17 @@ export function ExchangeAccountsCard() {
   const Arrow = dir === 'rtl' ? ArrowLeft : ArrowRight;
 
   return (
-    <Card className="overflow-hidden rounded-[28px] border-slate-200/80 shadow-[0_8px_40px_rgba(15,23,42,0.06)]">
+    <Card className="overflow-hidden rounded-[var(--radius-card)] border-[var(--border)] shadow-[var(--shadow-card)]">
       <CardContent className="p-0">
         {/* Header */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-sky-600 via-sky-700 to-indigo-800 px-6 py-6 sm:px-8 sm:py-7">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(255,255,255,0.15),transparent_50%)]" />
+        <div className="relative overflow-hidden bg-[var(--accent)] px-6 py-6 sm:px-8 sm:py-7">
           <div className="relative flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-start gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-sm">
-                <Landmark className="h-7 w-7 text-white" strokeWidth={1.6} />
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-[var(--text-inverse)]/15 backdrop-blur-sm">
+                <Landmark className="h-7 w-7 text-[var(--text-inverse)]" strokeWidth={1.6} />
               </div>
               <div>
-                <h3 className="text-xl font-extrabold text-white sm:text-2xl">
+                <h3 className="text-xl font-extrabold text-[var(--text-inverse)] sm:text-2xl">
                   {tx('صرافی‌ها', 'Exchanges')}
                 </h3>
                 <p className="mt-1 text-sm text-sky-100/85">
@@ -51,7 +50,7 @@ export function ExchangeAccountsCard() {
             </div>
             <Link
               href="/dashboard/exchange"
-              className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/25"
+              className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--text-inverse)]/15 px-4 py-2.5 text-sm font-semibold text-[var(--text-inverse)] backdrop-blur-sm transition hover:bg-[var(--text-inverse)]/25"
             >
               <Pencil className="h-4 w-4" />
               {tx('مدیریت', 'Manage')}
@@ -60,19 +59,19 @@ export function ExchangeAccountsCard() {
 
           {/* Summary strip — no exchange count */}
           <div className="relative mt-6 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
+            <div className="rounded-[var(--radius-control)] bg-[var(--text-inverse)]/10 px-4 py-3 backdrop-blur-sm">
               <p className="text-[11px] font-medium uppercase tracking-wide text-emerald-100">
                 {tx('جمله طلب', 'Total claims')}
               </p>
-              <p className="mt-1 text-lg font-extrabold num text-white sm:text-xl">
+              <p className="mt-1 text-lg font-extrabold num text-[var(--text-inverse)] sm:text-xl">
                 {formatCurrency(summary.claimsOnExchangers)}
               </p>
             </div>
-            <div className="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
+            <div className="rounded-[var(--radius-control)] bg-[var(--text-inverse)]/10 px-4 py-3 backdrop-blur-sm">
               <p className="text-[11px] font-medium uppercase tracking-wide text-rose-100">
                 {tx('جمله باقی', 'Total dues')}
               </p>
-              <p className="mt-1 text-lg font-extrabold num text-white sm:text-xl">
+              <p className="mt-1 text-lg font-extrabold num text-[var(--text-inverse)] sm:text-xl">
                 {formatCurrency(summary.dueFromExchangers)}
               </p>
             </div>
@@ -80,7 +79,7 @@ export function ExchangeAccountsCard() {
           <div className="relative mt-3 flex flex-wrap gap-2">
             <Link
               href="/dashboard/finance/banks"
-              className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3 py-2 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/25"
+              className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--text-inverse)]/15 px-3 py-2 text-xs font-semibold text-[var(--text-inverse)] backdrop-blur-sm transition hover:bg-[var(--text-inverse)]/25"
             >
               {tx('بانک‌ها', 'Banks')}
               <Arrow className="h-3.5 w-3.5" />
@@ -116,18 +115,18 @@ export function ExchangeAccountsCard() {
                   <Link
                     key={house.id}
                     href={`/dashboard/exchange/${house.id}`}
-                    className="group block rounded-2xl border border-slate-100 bg-gradient-to-br from-white to-slate-50/80 p-5 transition hover:-translate-y-1 hover:border-sky-200 hover:shadow-lg hover:shadow-sky-100/60"
+                    className="group block rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface-elevated)] p-5 transition hover:-translate-y-1 hover:border-[var(--accent)]/40 hover:shadow-[var(--shadow-card)]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 transition group-hover:bg-sky-100">
                         <Wallet className="h-5 w-5" strokeWidth={1.75} />
                       </div>
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-slate-500">
+                      <span className="rounded-full bg-[var(--surface-secondary)] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[var(--text-muted)]">
                         {house.currency ?? 'USD'}
                       </span>
                     </div>
 
-                    <h4 className="mt-4 truncate text-base font-extrabold text-slate-900 group-hover:text-sky-800">
+                    <h4 className="mt-4 truncate text-base font-extrabold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
                       {house.name.startsWith('صرافی') ? house.name : `صرافی ${house.name}`}
                     </h4>
 
@@ -139,7 +138,7 @@ export function ExchangeAccountsCard() {
                         <p
                           className={cn(
                             'mt-0.5 text-sm font-extrabold num',
-                            claim ? 'text-emerald-700' : 'text-slate-400'
+                            claim ? 'text-emerald-700' : 'text-[var(--text-muted)]'
                           )}
                         >
                           {formatCurrency(claim)}
@@ -152,7 +151,7 @@ export function ExchangeAccountsCard() {
                         <p
                           className={cn(
                             'mt-0.5 text-sm font-extrabold num',
-                            due ? 'text-rose-700' : 'text-slate-400'
+                            due ? 'text-rose-700' : 'text-[var(--text-muted)]'
                           )}
                         >
                           {formatCurrency(due)}
@@ -160,8 +159,8 @@ export function ExchangeAccountsCard() {
                       </div>
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                      <span className="text-[11px] font-medium text-slate-500">
+                    <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
+                      <span className="text-[11px] font-medium text-[var(--text-muted)]">
                         {tx('موجودی خالص', 'Net balance')}
                       </span>
                       <span className={cn('text-sm font-extrabold num', balanceClass(bal))}>
@@ -177,7 +176,7 @@ export function ExchangeAccountsCard() {
 
         {/* Footer extras */}
         {(summary.joint.length > 0 || summary.treasury.length > 0 || summary.exchangers.length > 8) && (
-          <div className="border-t border-slate-100 bg-slate-50/60 px-5 py-4 sm:px-7">
+          <div className="border-t border-[var(--border-subtle)] bg-[var(--surface-secondary)] px-5 py-4 sm:px-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-4 text-sm">
                 {summary.joint.length > 0 ? (

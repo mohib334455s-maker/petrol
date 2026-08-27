@@ -4,14 +4,8 @@ import { use, useMemo } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
-  Activity,
-  Boxes,
-  FileText,
-  Globe2,
-  Phone,
   Plus,
   Printer,
-  Wallet,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,15 +22,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ExportButtons } from '@/components/shared/export-buttons';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
-import { BrandDocumentHeader, CompanyLogo } from '@/components/brand/company-logo';
+import { DetailHero } from '@/components/design-system';
+import { MetricStrip } from '@/components/ops/ops-ui';
+import { RelatedJournal } from '@/components/journal/related-journal';
 import { useCompanyStore } from '@/lib/company-store';
 import { PurchaseStatusBadge } from '@/components/purchases/purchase-status-badge';
-import { useOpsStore } from '@/lib/ops-store';
+import { useOpsStore, type OpsRow } from '@/lib/ops-store';
 import { useProductCatalog } from '@/lib/product-catalog';
 import { supplierGoodsStats, supplierGoodsValue } from '@/lib/supplier-goods';
 import { useI18n } from '@/lib/i18n/store';
-import { balanceClass, cn, formatCurrency, formatNumber } from '@/lib/utils';
-import { RelatedJournal } from '@/components/journal/related-journal';
+import { formatCurrency, formatNumber } from '@/lib/utils';
+import { isContractOpenForExpenses } from '@/lib/permissions';
+import { normalizeParty } from '@/lib/stock-lots';
+import { SupplierUnallocatedPayments } from '@/components/suppliers/supplier-unallocated-payments';
+
+const EMPTY_PARTIES: OpsRow[] = [];
 
 export default function SupplierLedgerPage({
   params,
@@ -45,10 +45,12 @@ export default function SupplierLedgerPage({
 }) {
   const { id } = use(params);
   const supplierId = Number(id);
-  const { t } = useI18n();
+  const { t, locale, tx } = useI18n();
   const { company } = useCompanyStore();
   const catalog = useProductCatalog();
   const suppliersAll = useOpsStore((s) => s.suppliers);
+  const contractsAll = useOpsStore((s) => s.contracts);
+  const partiesRaw = useOpsStore((s) => s.lists.parties ?? EMPTY_PARTIES);
   const purchaseOrdersAll = useOpsStore((s) => s.purchaseOrders);
   const companyPurchasesAll = useOpsStore((s) => s.companyPurchases);
   const purchaseInvoicesAll = useOpsStore((s) => s.purchaseInvoices);
@@ -67,6 +69,35 @@ export default function SupplierLedgerPage({
   const invoices = useMemo(
     () => purchaseInvoicesAll.filter((i) => i.supplierId === supplierId),
     [purchaseInvoicesAll, supplierId]
+  );
+
+  const linkedContracts = useMemo(
+    () => contractsAll.filter((c) => c.supplierId === supplierId),
+    [contractsAll, supplierId]
+  );
+
+  const linkedParties = useMemo(() => {
+    const contractIds = new Set(linkedContracts.map((c) => c.id));
+    return partiesRaw
+      .map((r) => normalizeParty(r as unknown as Record<string, unknown>))
+      .filter(
+        (p) =>
+          contractIds.has(p.contractId) ||
+          (p.supplierName &&
+            supplier &&
+            p.supplierName.trim() === supplier.name.trim())
+      );
+  }, [partiesRaw, linkedContracts, supplier]);
+
+  const wagonsAll = useOpsStore((s) => s.wagons);
+  const linkedWagons = useMemo(
+    () =>
+      wagonsAll.filter(
+        (w) =>
+          linkedContracts.some((c) => c.id === w.contractId) ||
+          (supplier && w.supplierName.trim() === supplier.name.trim())
+      ),
+    [wagonsAll, linkedContracts, supplier]
   );
 
   const goods = useMemo(
@@ -157,44 +188,43 @@ export default function SupplierLedgerPage({
   const goodsValue = supplierGoodsValue(supplierId, purchases);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <BrandDocumentHeader
-        company={company}
+    <div className="min-w-0 space-y-5 animate-fade-in">
+      <DetailHero
         title={supplier.name}
-        subtitle={`${supplier.code} · ${supplier.country}`}
-      />
-
-      <section className="overflow-hidden rounded-[28px] border border-slate-100 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.06)]">
-        <div className="relative bg-gradient-to-bl from-orange-50 via-white to-amber-50/40 px-5 py-6 sm:px-7">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-            <div className="flex min-w-0 items-start gap-4">
-              <CompanyLogo company={company} size="lg" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-                    {supplier.name}
-                  </h1>
-                  <Badge variant={supplier.cashBalance < 0 ? 'danger' : 'success'}>
-                    {supplier.cashBalance < 0 ? t('weOwe') : t('theyOwe')}
-                  </Badge>
-                </div>
-                <p className="mt-1 text-sm text-slate-500">
-                  <span className="num">{supplier.code}</span>
-                  <span className="mx-2 text-slate-300">|</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Globe2 className="h-3.5 w-3.5" />
-                    {supplier.country}
-                  </span>
-                  <span className="mx-2 text-slate-300">|</span>
-                  <span className="inline-flex items-center gap-1 num">
-                    <Phone className="h-3.5 w-3.5" />
-                    {supplier.phone || '—'}
-                  </span>
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
+        subtitle={`${supplier.code} · ${supplier.country} · ${supplier.phone || '—'}`}
+        badges={[
+          {
+            label: supplier.cashBalance < 0 ? t('weOwe') : t('theyOwe'),
+            tone: supplier.cashBalance < 0 ? 'rose' : 'emerald',
+          },
+        ]}
+        meta={[
+          { label: tx('قراردادها', 'Contracts'), value: String(linkedContracts.length) },
+          { label: tx('پارتی‌ها', 'Parties'), value: String(linkedParties.length) },
+          { label: tx('واگن‌ها', 'Wagons'), value: String(linkedWagons.length) },
+        ]}
+        metrics={[
+          {
+            label: tx('ارزش قرارداد', 'Contract value'),
+            value: formatCurrency(linkedContracts.reduce((s, c) => s + Number(c.totalQty || 0) * Number(c.pricePerUnit || 0), 0)),
+          },
+          {
+            label: tx('بل‌شده', 'Invoiced'),
+            value: formatCurrency(invoices.reduce((s, i) => s + (Number(i.amount) || 0), 0)),
+          },
+          {
+            label: tx('پرداخت‌شده', 'Paid'),
+            value: formatCurrency(invoices.reduce((s, i) => s + (Number(i.paid) || 0), 0)),
+            tone: 'success',
+          },
+          {
+            label: tx('مانده بل', 'Outstanding'),
+            value: formatCurrency(invoices.reduce((s, i) => s + Math.max(0, (Number(i.amount) || 0) - (Number(i.paid) || 0)), 0)),
+            tone: 'danger',
+          },
+        ]}
+        actions={
+          <>
               <ExportButtons
                 filename={`supplier-${supplier.code}`}
                 title={supplier.name}
@@ -213,7 +243,7 @@ export default function SupplierLedgerPage({
                 {t('print')}
               </Button>
               <Link href="/dashboard/purchases?new=1">
-                <Button size="sm">
+                <Button size="sm" className="max-sm:sticky max-sm:bottom-2">
                   <Plus className="ms-2 h-4 w-4" />
                   {t('newPurchaseOrder')}
                 </Button>
@@ -224,69 +254,258 @@ export default function SupplierLedgerPage({
                   {t('back')}
                 </Button>
               </Link>
-            </div>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            {
-              label: t('colCashBalance'),
-              value: formatCurrency(supplier.cashBalance),
-              icon: Wallet,
-              tone: 'text-sky-600 bg-sky-50',
-              valueClass: balanceClass(supplier.cashBalance),
-            },
-            {
-              label: t('colGoodsBalance'),
-              value: formatCurrency(goodsValue),
-              icon: Boxes,
-              tone: 'text-teal-600 bg-teal-50',
-            },
-            {
-              label: t('colLastTxn'),
-              value: supplier.lastTxn,
-              icon: Activity,
-              tone: 'text-amber-600 bg-amber-50',
-            },
-            {
-              label: t('txnCount'),
-              value: String(ledger.length),
-              icon: FileText,
-              tone: 'text-violet-600 bg-violet-50',
-            },
-          ].map((k) => {
-            const Icon = k.icon;
-            return (
-              <div key={k.label} className="bg-white p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-slate-500">{k.label}</p>
-                  <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', k.tone)}>
-                    <Icon className="h-4 w-4" strokeWidth={1.7} />
-                  </span>
-                </div>
-                <p className={cn('mt-3 text-xl font-extrabold num text-slate-900', k.valueClass)}>
-                  {k.value}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <MetricStrip items={[
+        { label: tx('کل خرید', 'Total purchased'), value: formatCurrency(goodsValue) },
+        { label: tx('مانده پرداختنی', 'Payable'), value: formatCurrency(supplier.cashBalance), tone: supplier.cashBalance > 0 ? 'gold' : 'ok' },
+        { label: tx('در راه', 'In transit'), value: String(linkedWagons.filter((w) => ['departed', 'in_transit', 'at_border', 'customs'].includes(w.status)).length) },
+        { label: t('colLastTxn'), value: supplier.lastTxn },
+      ]} />
 
-      <Tabs defaultValue="goods">
-        <TabsList className="w-full flex-wrap justify-start gap-1 rounded-2xl bg-slate-100 p-1 sm:w-auto">
-          <TabsTrigger value="goods" className="rounded-xl">{t('tabGoods')}</TabsTrigger>
-          <TabsTrigger value="orders" className="rounded-xl">{t('tabOrders')}</TabsTrigger>
+      <Tabs defaultValue="overview">
+        <div className="overflow-x-auto pb-1">
+        <TabsList className="w-max min-w-full flex-nowrap justify-start gap-1 rounded-2xl bg-[var(--surface-secondary)] p-1">
+          <TabsTrigger value="overview" className="rounded-xl">
+            {tx('نمای کلی', 'Overview')}
+          </TabsTrigger>
+          <TabsTrigger value="contracts" className="rounded-xl">
+            {tx('قراردادها', 'Contracts')}
+          </TabsTrigger>
+          <TabsTrigger value="parties" className="rounded-xl">
+            {tx('پارتی‌ها', 'Parties')}
+          </TabsTrigger>
+          <TabsTrigger value="wagons" className="rounded-xl">
+            {tx('واگن‌ها', 'Wagons')}
+          </TabsTrigger>
           <TabsTrigger value="purchases" className="rounded-xl">{t('tabPurchases')}</TabsTrigger>
-          <TabsTrigger value="invoices" className="rounded-xl">{t('tabInvoices')}</TabsTrigger>
           <TabsTrigger value="payments" className="rounded-xl">{t('tabPayments')}</TabsTrigger>
           <TabsTrigger value="ledger" className="rounded-xl">{t('tabLedger')}</TabsTrigger>
-          <TabsTrigger value="info" className="rounded-xl">{t('tabInfo')}</TabsTrigger>
+          <TabsTrigger value="documents" className="rounded-xl">
+            {tx('اسناد', 'Documents')}
+          </TabsTrigger>
         </TabsList>
+        </div>
 
-        <TabsContent value="goods">
-          <Card className="overflow-hidden rounded-[22px] border-slate-100">
+        <TabsContent value="overview">
+          <Card className="border-[var(--border)] bg-[var(--card-bg)]">
+            <CardContent className="space-y-3 p-5 text-sm text-[var(--text-secondary)]">
+              <p>
+                {tx('محصولات و موجودی این تأمین‌کننده در این نمای کلی است — نه در لیست اصلی.', 'Product balances live here on the detail account — not on the supplier list.')}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {goods.map((g) => (
+                  <div key={g.code} className="rounded-xl border border-[var(--border)] bg-[var(--card-bg)] px-3 py-2">
+                    <p className="font-semibold text-[var(--text-primary)]">{g.name}</p>
+                    <p className="num text-xs text-[var(--text-muted)]">
+                      {formatNumber(g.qty, 1)} {g.unit} · {formatCurrency(g.amount)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="contracts">
+          <Card className="overflow-hidden border-[var(--border)] bg-[var(--card-bg)]">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">
+                {tx('قراردادهای این تأمین‌کننده', 'Contracts with this supplier')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-0 pb-4 lg:pb-0">
+              <ResponsiveData
+                table={
+                  <div className="table-scroll">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{tx('شماره', 'Number')}</TableHead>
+                          <TableHead>{t('colProduct')}</TableHead>
+                          <TableHead>{tx('مقدار', 'Qty')}</TableHead>
+                          <TableHead>{tx('محل', 'Location')}</TableHead>
+                          <TableHead>{t('colStatus')}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {linkedContracts.length === 0 ? (
+                          <TableEmpty
+                            colSpan={5}
+                            message={tx('قراردادی ثبت نشده', 'No contracts yet')}
+                          />
+                        ) : null}
+                        {linkedContracts.map((c) => (
+                          <TableRow key={c.id}>
+                            <TableCell>
+                              <Link
+                                href={`/dashboard/contracts/${c.id}`}
+                                className="num font-semibold text-[var(--brand)] hover:underline"
+                              >
+                                {c.number}
+                              </Link>
+                            </TableCell>
+                            <TableCell>{c.product}</TableCell>
+                            <TableCell className="num">
+                              {formatNumber(c.totalQty, 0)} {c.unit || ''}
+                            </TableCell>
+                            <TableCell>{c.location || '—'}</TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={
+                                  isContractOpenForExpenses(c.status) ? 'success' : 'warning'
+                                }
+                              >
+                                {isContractOpenForExpenses(c.status)
+                                  ? locale === 'en'
+                                    ? 'Active'
+                                    : 'فعال'
+                                  : locale === 'en'
+                                    ? 'Inactive'
+                                    : 'غیرفعال'}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                }
+                cards={linkedContracts.map((c) => (
+                  <MobileRecordCard
+                    key={c.id}
+                    title={c.number}
+                    subtitle={c.product}
+                    badge={
+                      <Badge
+                        variant={
+                          isContractOpenForExpenses(c.status) ? 'success' : 'warning'
+                        }
+                      >
+                        {isContractOpenForExpenses(c.status)
+                          ? locale === 'en'
+                            ? 'Active'
+                            : 'فعال'
+                          : locale === 'en'
+                            ? 'Inactive'
+                            : 'غیرفعال'}
+                      </Badge>
+                    }
+                    metrics={[
+                      {
+                        label: tx('مقدار', 'Qty'),
+                        value: `${formatNumber(c.totalQty, 0)} ${c.unit || ''}`,
+                      },
+                      { label: tx('محل', 'Location'), value: c.location || '—' },
+                    ]}
+                    footer={
+                      <Link href={`/dashboard/contracts/${c.id}`}>
+                        <Button size="sm" variant="outline">
+                          {t('details')}
+            </Button>
+          </Link>
+        }
+      />
+                ))}
+              />
+          </CardContent>
+        </Card>
+        </TabsContent>
+
+        <TabsContent value="parties">
+          <Card className="overflow-hidden border-[var(--border)] bg-[var(--card-bg)]">
+        <CardHeader className="pb-2">
+              <CardTitle className="text-base">
+                {tx('پارتی‌های لینک‌شده', 'Linked parties')}
+              </CardTitle>
+        </CardHeader>
+            <CardContent className="px-0 pb-4 lg:pb-0">
+              <ResponsiveData
+                table={
+                  <div className="table-scroll">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                          <TableHead>{tx('پارتی', 'Party')}</TableHead>
+                          <TableHead>{tx('قرارداد', 'Contract')}</TableHead>
+                          <TableHead>{t('colProduct')}</TableHead>
+                          <TableHead>{tx('محل', 'Location')}</TableHead>
+                          <TableHead>{tx('قابل فروش', 'Sellable')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+                        {linkedParties.length === 0 ? (
+                          <TableEmpty
+                            colSpan={5}
+                            message={tx('پارتی لینک‌شده نیست', 'No linked parties')}
+                          />
+                        ) : null}
+                        {linkedParties.map((p) => (
+                          <TableRow key={p.id}>
+                            <TableCell>
+                              <Link
+                                href={`/dashboard/parties/${p.id}`}
+                                className="num font-semibold text-[var(--accent)] hover:underline"
+                              >
+                                {p.number}
+                              </Link>
+                  </TableCell>
+                  <TableCell>
+                    <Link
+                                href={`/dashboard/contracts/${p.contractId}`}
+                                className="num text-[var(--brand)] hover:underline"
+                    >
+                                {p.contractNumber || p.contractId}
+                    </Link>
+                  </TableCell>
+                            <TableCell>{p.product || '—'}</TableCell>
+                            <TableCell>{p.location || '—'}</TableCell>
+                            <TableCell className="num font-semibold text-[var(--success)]">
+                              {formatNumber(p.sellable.qty, 0)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                }
+                cards={linkedParties.map((p) => (
+                  <MobileRecordCard
+                    key={p.id}
+                    title={p.number}
+                    subtitle={`${p.contractNumber} · ${p.product || '—'}`}
+                    metrics={[
+                      { label: tx('محل', 'Location'), value: p.location || '—' },
+                      {
+                        label: tx('قابل فروش', 'Sellable'),
+                        value: formatNumber(p.sellable.qty, 0),
+                      },
+                    ]}
+                    footer={
+                      <div className="flex gap-2">
+                        <Link href={`/dashboard/parties/${p.id}`}>
+                          <Button size="sm" variant="outline">
+                            {t('details')}
+                          </Button>
+                        </Link>
+                        <Link href={`/dashboard/contracts/${p.contractId}`}>
+                          <Button size="sm" variant="ghost">
+                            {tx('قرارداد', 'Contract')}
+                          </Button>
+                        </Link>
+                      </div>
+                    }
+                  />
+                ))}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="documents">
+          <Card className="overflow-hidden border-[var(--border)] bg-[var(--card-bg)]">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">{t('goodsBreakdown')}</CardTitle>
             </CardHeader>
@@ -317,10 +536,10 @@ export default function SupplierLedgerPage({
                             <TableCell className="num">{formatNumber(g.qty, 0)}</TableCell>
                             <TableCell>{g.unit}</TableCell>
                             <TableCell className="num">{formatCurrency(g.amount)}</TableCell>
-                            <TableCell className="num text-emerald-700">{formatCurrency(g.paid)}</TableCell>
-                            <TableCell className="num text-amber-700">
+                            <TableCell className="num text-[var(--success)]">{formatCurrency(g.paid)}</TableCell>
+                            <TableCell className="num text-[var(--warning)]">
                               {formatCurrency(Math.max(0, g.amount - g.paid))}
-                            </TableCell>
+                  </TableCell>
                             <TableCell className="num">{g.lastDate}</TableCell>
                             <TableCell className="num">{g.txnCount}</TableCell>
                           </TableRow>
@@ -347,7 +566,58 @@ export default function SupplierLedgerPage({
           </Card>
         </TabsContent>
 
-        <TabsContent value="orders">
+        <TabsContent value="wagons">
+          <Card className="overflow-hidden border-[var(--border)] bg-[var(--card-bg)]">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">{tx('واگن‌های مرتبط', 'Linked wagons')}</CardTitle>
+            </CardHeader>
+            <CardContent className="px-0 pb-4">
+              <ResponsiveData
+                table={
+                  <div className="table-scroll">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{tx('واگن', 'Wagon')}</TableHead>
+                          <TableHead>{tx('پارتی', 'Party')}</TableHead>
+                          <TableHead>{t('colStatus')}</TableHead>
+                          <TableHead>{t('colQty')}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {linkedWagons.length === 0 ? (
+                          <TableEmpty colSpan={4} message={tx('واگنی نیست', 'No wagons')} />
+                        ) : null}
+                        {linkedWagons.map((w) => (
+                          <TableRow key={w.id}>
+                            <TableCell>
+                              <Link href={`/dashboard/wagons/${w.id}`} className="font-semibold num hover:text-[var(--accent)]">
+                                {w.wagonNumber}
+                              </Link>
+                  </TableCell>
+                            <TableCell className="num">{w.partyNumber}</TableCell>
+                            <TableCell>{w.status}</TableCell>
+                            <TableCell className="num">{formatNumber(w.originWeight || w.unloadedWeight, 1)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                }
+                cards={linkedWagons.map((w) => (
+                  <MobileRecordCard
+                    key={w.id}
+                    title={w.wagonNumber}
+                    subtitle={w.partyNumber}
+                    metrics={[{ label: t('colStatus'), value: w.status }]}
+                  />
+                ))}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="__legacy_orders_hidden" className="hidden">
           <HistoryTable
             empty={t('noPurchaseOrders')}
             rows={orders.map((o) => ({
@@ -396,7 +666,10 @@ export default function SupplierLedgerPage({
         </TabsContent>
 
         <TabsContent value="payments">
-          <Card className="overflow-hidden rounded-[22px] border-slate-100">
+          <div className="mb-4">
+            <SupplierUnallocatedPayments supplierId={supplierId} />
+          </div>
+          <Card className="overflow-hidden border-[var(--border)] bg-[var(--card-bg)]">
             <CardContent className="px-0 pb-4 pt-4 lg:pb-0">
               <ResponsiveData
                 table={
@@ -418,16 +691,16 @@ export default function SupplierLedgerPage({
                           <TableRow key={p.id}>
                             <TableCell className="num">{p.date}</TableCell>
                             <TableCell className="num">{p.invoice}</TableCell>
-                            <TableCell className="num text-emerald-700">
+                            <TableCell className="num text-[var(--success)]">
                               {formatCurrency(p.amount, p.currency)}
-                            </TableCell>
+                  </TableCell>
                             <TableCell>
                               <PurchaseStatusBadge status={p.status} />
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
                   </div>
                 }
                 cards={payments.map((p) => (
@@ -440,22 +713,22 @@ export default function SupplierLedgerPage({
                   />
                 ))}
               />
-            </CardContent>
-          </Card>
+        </CardContent>
+      </Card>
         </TabsContent>
 
         <TabsContent value="ledger">
-          <Card className="overflow-hidden rounded-[22px] border-slate-100">
-            <CardHeader className="pb-2">
+          <Card className="overflow-hidden border-[var(--border)] bg-[var(--card-bg)]">
+        <CardHeader className="pb-2">
               <CardTitle className="text-base">{t('tabLedger')}</CardTitle>
-            </CardHeader>
+        </CardHeader>
             <CardContent className="px-0 pb-4 lg:pb-0">
               <ResponsiveData
                 table={
                   <div className="table-scroll">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
+          <Table>
+            <TableHeader>
+              <TableRow>
                           <TableHead>{t('colDate')}</TableHead>
                           <TableHead>{t('colType')}</TableHead>
                           <TableHead>{t('code')}</TableHead>
@@ -464,9 +737,9 @@ export default function SupplierLedgerPage({
                           <TableHead>{t('colAmount')}</TableHead>
                           <TableHead>{t('colPaid')}</TableHead>
                           <TableHead>{t('colStatus')}</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
                         {ledger.length === 0 ? (
                           <TableEmpty colSpan={8} message={t('noRowsYet')} />
                         ) : null}
@@ -478,16 +751,16 @@ export default function SupplierLedgerPage({
                             <TableCell>{r.product}</TableCell>
                             <TableCell className="num">{r.qty || '—'}</TableCell>
                             <TableCell className="num">{formatCurrency(r.amount)}</TableCell>
-                            <TableCell className="num text-emerald-700">
+                            <TableCell className="num text-[var(--success)]">
                               {r.paid ? formatCurrency(r.paid) : '—'}
                             </TableCell>
                             <TableCell>
                               <PurchaseStatusBadge status={r.status} />
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
                   </div>
                 }
                 cards={ledger.map((r) => (
@@ -508,7 +781,7 @@ export default function SupplierLedgerPage({
           </Card>
         </TabsContent>
 
-        <TabsContent value="info">
+        <TabsContent value="info" className="hidden">
           <div className="grid gap-3 sm:grid-cols-2">
             {[
               [t('name'), supplier.name],
@@ -518,12 +791,12 @@ export default function SupplierLedgerPage({
               [t('colLastTxn'), supplier.lastTxn],
               [t('accountStatus'), supplier.cashBalance < 0 ? t('weOwe') : t('theyOwe')],
             ].map(([label, value]) => (
-              <Card key={String(label)} className="rounded-[20px] border-slate-100">
+              <Card key={String(label)} className="border-[var(--border)] bg-[var(--card-bg)]">
                 <CardContent className="p-4">
-                  <p className="text-xs text-slate-500">{label}</p>
-                  <p className="mt-1 text-base font-semibold text-slate-900">{value}</p>
-                </CardContent>
-              </Card>
+                  <p className="text-xs text-[var(--text-muted)]">{label}</p>
+                  <p className="mt-1 text-base font-semibold text-[var(--text-primary)]">{value}</p>
+        </CardContent>
+      </Card>
             ))}
           </div>
         </TabsContent>
@@ -551,7 +824,7 @@ function HistoryTable({
 }) {
   const { t } = useI18n();
   return (
-    <Card className="overflow-hidden rounded-[22px] border-slate-100">
+    <Card className="overflow-hidden border-[var(--border)] bg-[var(--card-bg)]">
       <CardContent className="px-0 pb-4 pt-4 lg:pb-0">
         <ResponsiveData
           table={
@@ -591,7 +864,7 @@ function HistoryTable({
           }
           cards={
             rows.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-500">{empty}</p>
+              <p className="py-10 text-center text-sm text-[var(--text-muted)]">{empty}</p>
             ) : (
               rows.map((r) => (
                 <MobileRecordCard

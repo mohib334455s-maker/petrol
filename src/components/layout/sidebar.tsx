@@ -20,6 +20,7 @@ import { useCompanyStore } from '@/lib/company-store';
 import { moduleKeysForRole, deniedChildrenForRole } from '@/lib/role-access';
 import { useCustomRolesStore } from '@/lib/custom-roles-store';
 import { CompanyLogo } from '@/components/brand/company-logo';
+import { SwitchUserControl } from '@/components/layout/switch-user';
 import { companyBrandName } from '@/lib/brand';
 import type { NavKey } from '@/lib/i18n/messages';
 import {
@@ -77,6 +78,7 @@ export function Sidebar() {
 
   useEffect(() => {
     setMobileNavOpen(false);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- route changes also invalidate the local flyout.
     setFlyout(null);
   }, [pathname, setMobileNavOpen]);
 
@@ -106,45 +108,49 @@ export function Sidebar() {
       {mobileNavOpen ? (
         <button
           type="button"
-          aria-label="بستن منو"
-          className="fixed inset-0 z-30 bg-emerald-950/35 backdrop-blur-[2px] lg:hidden"
+          aria-label={t('close')}
+          className="fixed inset-0 z-30 bg-[var(--text-primary)]/45 lg:hidden"
           onClick={closeMobile}
         />
       ) : null}
 
       <aside
         className={cn(
-          'fixed top-0 z-40 flex h-[100dvh] flex-col border-emerald-900/10 bg-gradient-to-b from-[#0f766e] via-[#0d9488] to-[#047857] text-emerald-50 transition-transform duration-300 ease-out',
-          isRtl ? 'right-0 border-l' : 'left-0 border-r',
+          'sidebar-shell fixed top-0 z-40 flex h-[100dvh] flex-col overflow-x-hidden transition-transform duration-300 ease-out',
+          'start-0 border-e border-[var(--sidebar-border)]',
           collapsed ? 'lg:w-[76px]' : 'w-[min(100vw-1.5rem,272px)] lg:w-[268px]',
           mobileNavOpen
-            ? 'translate-x-0 shadow-2xl shadow-emerald-950/30'
+            ? 'translate-x-0'
             : isRtl
               ? 'translate-x-full lg:translate-x-0'
               : '-translate-x-full lg:translate-x-0'
         )}
       >
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -left-10 top-16 h-40 w-40 rounded-full bg-white/10 blur-3xl" />
-          <div className="absolute -right-8 bottom-24 h-48 w-48 rounded-full bg-teal-300/20 blur-3xl" />
-        </div>
-
         <div
           className={cn(
-            'relative flex h-16 shrink-0 items-center px-3',
-            collapsed ? 'lg:justify-center' : 'justify-between gap-2'
+            'relative flex h-16 shrink-0 items-center overflow-hidden',
+            collapsed ? 'justify-between gap-1 px-2 lg:justify-center lg:px-1' : 'justify-between gap-2 px-3'
           )}
         >
           <Link
             href="/dashboard"
             onClick={closeMobile}
-            className="flex min-w-0 items-center gap-3 rounded-2xl px-1 py-1"
+            className={cn(
+              'flex min-w-0 items-center rounded-lg py-1',
+              collapsed ? 'max-w-full lg:justify-center lg:px-0' : 'gap-3 px-1'
+            )}
           >
-            <CompanyLogo company={company} size="md" className="shrink-0" dark />
+            <CompanyLogo
+              company={company}
+              size="md"
+              compactLg={collapsed}
+              className="min-w-0 shrink"
+              dark
+            />
             {!collapsed ? (
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white">{companyName}</p>
-                <p className="truncate text-[11px] text-emerald-100/75">{t('appName')}</p>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-[var(--sidebar-text)]">{companyName}</p>
+                <p className="truncate text-[11px] text-[var(--sidebar-muted)]">{t('appName')}</p>
               </div>
             ) : null}
           </Link>
@@ -152,7 +158,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={closeMobile}
-              className="rounded-xl p-2 text-emerald-100/80 hover:bg-white/10 lg:hidden"
+              className="rounded-lg p-2 text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)] lg:hidden"
               aria-label={t('close')}
             >
               <X className="h-5 w-5" />
@@ -161,7 +167,7 @@ export function Sidebar() {
               <button
                 type="button"
                 onClick={toggleSidebar}
-                className="hidden rounded-xl p-2 text-emerald-100/80 hover:bg-white/10 hover:text-white lg:inline-flex"
+                className="hidden rounded-lg p-2 text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)] lg:inline-flex"
                 title={t('collapseSidebar')}
               >
                 {isRtl ? (
@@ -179,7 +185,7 @@ export function Sidebar() {
             <button
               type="button"
               onClick={toggleSidebar}
-              className="rounded-xl p-2 text-emerald-100/80 hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-2 text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]"
               title={t('expandSidebar')}
             >
               {isRtl ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -208,16 +214,21 @@ export function Sidebar() {
           </div>
         </nav>
 
-        <div className="relative shrink-0 space-y-2 border-t border-white/10 p-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
+        <div className="relative shrink-0 space-y-2 border-t border-[var(--sidebar-border)] p-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
           {!collapsed ? (
-            <div className="flex items-center gap-2.5 rounded-2xl bg-white/10 px-2.5 py-2 ring-1 ring-white/10">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/85 text-xs font-bold text-emerald-800">
+            <div className="flex items-center gap-2.5 rounded-lg bg-[var(--sidebar-hover-bg)] px-2.5 py-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--sidebar-text)] text-xs font-bold text-[var(--sidebar-bg)]">
                 م
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-white">{t('systemManager')}</p>
-                <p className="text-[11px] text-emerald-100/70">{t('admin')}</p>
+                <p className="truncate text-sm font-semibold text-[var(--sidebar-text)]">{t('systemManager')}</p>
+                <p className="text-[11px] text-[var(--sidebar-muted)]">{t('admin')}</p>
               </div>
+            </div>
+          ) : null}
+          {!collapsed ? (
+            <div className="rounded-lg px-1 py-1 text-[var(--sidebar-text)]">
+              <SwitchUserControl />
             </div>
           ) : null}
           <form action="/api/auth/logout" method="POST">
@@ -225,7 +236,7 @@ export function Sidebar() {
               type="submit"
               title={t('logout')}
               className={cn(
-                'flex items-center rounded-2xl text-emerald-50/85 transition hover:bg-rose-500/20 hover:text-white',
+                'flex items-center rounded-lg text-[var(--sidebar-muted)] transition hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]',
                 collapsed
                   ? 'mx-auto h-11 w-11 justify-center'
                   : 'w-full gap-2.5 px-2.5 py-2 text-[13px] font-medium'
@@ -300,18 +311,16 @@ function NavItem({
     >
       <div
         className={cn(
-          'group flex items-center rounded-2xl transition',
+          'group flex min-h-10 items-center rounded-lg transition',
           collapsed ? 'lg:justify-center' : 'gap-0.5',
-          selfActive
-            ? 'bg-white/20 text-white'
-            : 'text-emerald-50/90 hover:bg-white/10 hover:text-white'
+          selfActive && 'font-semibold'
         )}
       >
         {!collapsed && hasChildren ? (
           <button
             type="button"
             onClick={() => toggleNavExpanded(mod.key)}
-            className="shrink-0 rounded-xl p-2 text-current/50 hover:text-current"
+            className="shrink-0 rounded-lg p-2 text-[var(--sidebar-muted)] hover:text-[var(--sidebar-text)]"
             aria-expanded={isOpen}
           >
             <ChevronDown
@@ -329,8 +338,8 @@ function NavItem({
             title={tn(mod.key)}
             onClick={() => openFlyout(mod.key)}
             className={cn(
-              'flex h-11 w-11 items-center justify-center rounded-2xl transition',
-              pageActive ? 'bg-white/20 text-white' : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+              'relative flex h-11 w-11 items-center justify-center rounded-lg text-[var(--sidebar-muted)] transition hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]',
+              pageActive && 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-text)] before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-[var(--sidebar-active-border)]'
             )}
           >
             <Icon className="h-[18px] w-[18px]" strokeWidth={1.7} />
@@ -341,22 +350,22 @@ function NavItem({
             onClick={closeMobile}
             title={tn(mod.key)}
             className={cn(
-              'flex flex-1 items-center py-2 transition',
+              'relative flex min-h-10 flex-1 items-center py-2 text-[var(--sidebar-muted)] transition hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]',
               collapsed ? 'justify-center px-0 lg:mx-auto lg:h-11 lg:w-11' : 'gap-3 px-2.5',
-              collapsed && pageActive && 'rounded-2xl bg-white/20'
+              pageActive && 'rounded-lg bg-[var(--sidebar-active-bg)] text-[var(--sidebar-text)] before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-[var(--sidebar-active-border)]'
             )}
           >
             <Icon
               className={cn(
                 'h-[18px] w-[18px] shrink-0',
                 selfActive || (collapsed && pageActive)
-                  ? 'text-white'
-                  : 'text-emerald-100/80 group-hover:text-white'
+                  ? 'text-[var(--sidebar-text)]'
+                  : 'text-[var(--sidebar-muted)] group-hover:text-[var(--sidebar-text)]'
               )}
               strokeWidth={1.7}
             />
             {!collapsed ? (
-              <span className="truncate text-[13px] font-semibold">{tn(mod.key)}</span>
+              <span className="truncate text-[13px] font-semibold text-[var(--sidebar-text)]">{tn(mod.key)}</span>
             ) : null}
           </Link>
         )}
@@ -364,7 +373,7 @@ function NavItem({
 
       {showFlyout ? (
         <div
-          className="fixed z-50 hidden w-60 rounded-2xl border border-white/10 bg-[#0f766e] p-2 shadow-2xl shadow-emerald-950/30 lg:block"
+          className="sidebar-flyout fixed z-50 hidden w-60 rounded-lg border p-2 lg:block"
           style={
             isRtl
               ? { top: flyPos.top, right: flyPos.inset }
@@ -373,7 +382,7 @@ function NavItem({
           onMouseEnter={() => openFlyout(mod.key)}
           onMouseLeave={scheduleCloseFlyout}
         >
-          <p className="px-2.5 py-1.5 text-[11px] font-semibold text-emerald-100/70">
+          <p className="px-2.5 py-1.5 text-[11px] font-semibold text-[var(--sidebar-muted)]">
             {tn(mod.key)}
           </p>
           {hasChildren ? (
@@ -384,10 +393,8 @@ function NavItem({
                   key={child.href}
                   href={child.href}
                   className={cn(
-                    'block rounded-xl px-2.5 py-2 text-[13px] transition',
-                    childActive
-                      ? 'bg-white/20 font-semibold text-white'
-                      : 'text-emerald-50/85 hover:bg-white/10 hover:text-white'
+                    'relative block rounded-md px-2.5 py-2 text-[13px] text-[var(--sidebar-muted)] transition hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]',
+                    childActive && 'bg-[var(--sidebar-active-bg)] font-semibold text-[var(--sidebar-text)] before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-[var(--sidebar-active-border)]'
                   )}
                 >
                   {tn(child.key)}
@@ -398,10 +405,8 @@ function NavItem({
             <Link
               href={primary}
               className={cn(
-                'block rounded-xl px-2.5 py-2 text-[13px] transition',
-                selfActive
-                  ? 'bg-white/20 font-semibold text-white'
-                  : 'text-emerald-50/85 hover:bg-white/10 hover:text-white'
+                'relative block rounded-md px-2.5 py-2 text-[13px] text-[var(--sidebar-muted)] transition hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]',
+                selfActive && 'bg-[var(--sidebar-active-bg)] font-semibold text-[var(--sidebar-text)] before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-[var(--sidebar-active-border)]'
               )}
             >
               {tn(mod.key)}
@@ -411,7 +416,7 @@ function NavItem({
       ) : null}
 
       {!collapsed && hasChildren && isOpen ? (
-        <div className="mb-1 mt-0.5 space-y-0.5 ps-9">
+        <div className="mb-1 mt-0.5 space-y-0.5 ps-10">
           {mod.children!.map((child) => {
             const childActive = activeChild?.href === child.href;
             return (
@@ -420,10 +425,8 @@ function NavItem({
                 href={child.href}
                 onClick={closeMobile}
                 className={cn(
-                  'block rounded-xl px-2.5 py-1.5 text-[12.5px] transition',
-                  childActive
-                    ? 'bg-white/20 font-semibold text-white'
-                    : 'text-emerald-50/75 hover:bg-white/10 hover:text-white'
+                  'relative block min-h-9 rounded-md px-2.5 py-2 text-[12.5px] text-[var(--sidebar-muted)] transition hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]',
+                  childActive && 'bg-[var(--sidebar-active-bg)] font-semibold text-[var(--sidebar-text)] before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-[var(--sidebar-active-border)]'
                 )}
               >
                 {tn(child.key)}

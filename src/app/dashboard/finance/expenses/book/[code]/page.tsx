@@ -12,7 +12,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { ExpensePageBar, ExpenseBalanceLink } from '@/components/expenses/expense-page-bar';
 import { ExpenseEntryDialog } from '@/components/expenses/expense-dialogs';
 import { ExpenseLedgerTable } from '@/components/expenses/expense-ledger-table';
@@ -27,6 +26,7 @@ import {
 import { useOpsStore } from '@/lib/ops-store';
 import { useI18n } from '@/lib/i18n/store';
 import { formatCurrency } from '@/lib/utils';
+import { PageShell, SectionCard } from '@/components/design-system';
 
 export default function ExpenseBookPage({
   params,
@@ -63,23 +63,22 @@ export default function ExpenseBookPage({
   }
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <ExpensePageBar
         title={tx(book.fa, book.en)}
         balance={net}
         actions={
           <>
-            <CompanySwitcher />
             <Button type="button" size="sm" onClick={() => setOpen(true)}>
-              <Plus className="ml-2 h-4 w-4" />
+              <Plus className="me-2 h-4 w-4" />
               {tx('ثبت پرداخت', 'Add payment')}
             </Button>
           </>
         }
       />
 
-      <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="border-b border-slate-100 px-4 py-3">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="border-b border-[var(--border-subtle)] px-4 py-3">
           <h2 className="font-bold">{tx('عمومیات مصارف', 'Expense totals by type')}</h2>
           <p className="mt-1 text-sm text-slate-500">
             {tx(
@@ -96,7 +95,7 @@ export default function ExpenseBookPage({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>NO</TableHead>
+                <TableHead>{tx('شماره', 'No.')}</TableHead>
                 <TableHead>{tx('نوعیت', 'Type')}</TableHead>
                 <TableHead>{tx('تعداد قلم', 'Lines')}</TableHead>
                 <TableHead>{tx('بیلانس', 'Balance')}</TableHead>
@@ -116,7 +115,7 @@ export default function ExpenseBookPage({
                   </TableCell>
                 </TableRow>
               ))}
-              <TableRow className="bg-slate-50 font-bold">
+              <TableRow className="bg-[var(--surface-secondary)] font-bold">
                 <TableCell />
                 <TableCell>{tx('جمله شد', 'Total')}</TableCell>
                 <TableCell />
@@ -125,20 +124,20 @@ export default function ExpenseBookPage({
             </TableBody>
           </Table>
         )}
-      </section>
+      </SectionCard>
 
-      <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="border-b border-slate-100 px-4 py-3">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="border-b border-[var(--border-subtle)] px-4 py-3">
           <h2 className="font-bold">{tx('همه پرداخت‌ها', 'All payments')}</h2>
         </div>
         <ExpenseLedgerTable rows={rows} showGoodsCols={book.kind === 'goods'} />
-      </section>
+      </SectionCard>
 
       <ExpenseEntryDialog
         open={open}
         onClose={() => setOpen(false)}
         defaultBook={code as ExpenseBookCode}
       />
-    </div>
+    </PageShell>
   );
 }

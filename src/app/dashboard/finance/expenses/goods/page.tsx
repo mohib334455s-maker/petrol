@@ -12,56 +12,75 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { ExpensePageBar, ExpenseBalanceLink } from '@/components/expenses/expense-page-bar';
 import { ExpenseAccountDialog, ExpenseEntryDialog } from '@/components/expenses/expense-dialogs';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import { encodeExpenseType, entryNet, sumByExpenseType } from '@/lib/expense-ledger';
 import { useOpsStore } from '@/lib/ops-store';
+import { isContractOpenForExpenses } from '@/lib/permissions';
 import { useI18n } from '@/lib/i18n/store';
 import { formatCurrency } from '@/lib/utils';
+import { PageShell, SectionCard } from '@/components/design-system';
 
 export default function GoodsExpensesPage() {
   const { tx } = useI18n();
   const { company } = useCompanyStore();
   const entries = useOpsStore((s) => s.expenseEntries);
   const accounts = useOpsStore((s) => s.expenseAccounts);
+  const contracts = useOpsStore((s) => s.contracts);
   const [entryOpen, setEntryOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
+  const openContractIds = useMemo(
+    () =>
+      new Set(
+        contracts.filter((c) => isContractOpenForExpenses(c.status)).map((c) => c.id)
+      ),
+    [contracts]
+  );
+
   const rows = useMemo(
-    () => entries.filter((e) => e.book === 'goods' && matchesCompany(e.company, company)),
-    [entries, company]
+    () =>
+      entries.filter((e) => {
+        if (e.book !== 'goods' || !matchesCompany(e.company, company)) return false;
+        if (e.contractId && !openContractIds.has(e.contractId)) return false;
+        return true;
+      }),
+    [entries, company, openContractIds]
   );
   const accountRows = useMemo(
-    () => accounts.filter((a) => matchesCompany(a.company, company)),
-    [accounts, company]
+    () =>
+      accounts.filter((a) => {
+        if (!matchesCompany(a.company, company)) return false;
+        if (a.contractId && !openContractIds.has(a.contractId)) return false;
+        return true;
+      }),
+    [accounts, company, openContractIds]
   );
 
   const types = sumByExpenseType(rows);
   const net = rows.reduce((s, e) => s + entryNet(e), 0);
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <ExpensePageBar
         title={tx('مصارف بالای اجناس', 'Expenses on goods')}
         balance={net}
         actions={
           <>
-            <CompanySwitcher />
             <Button type="button" variant="secondary" size="sm" onClick={() => setAccountOpen(true)}>
               {tx('حساب جدید', 'New account')}
             </Button>
             <Button type="button" size="sm" onClick={() => setEntryOpen(true)}>
-              <Plus className="ml-2 h-4 w-4" />
+              <Plus className="me-2 h-4 w-4" />
               {tx('ثبت مصرف', 'Record expense')}
             </Button>
           </>
         }
       />
 
-      <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="border-b border-slate-100 px-4 py-3">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="border-b border-[var(--border-subtle)] px-4 py-3">
           <h2 className="font-bold">{tx('عمومیات مصارف', 'Totals by expense type')}</h2>
           <p className="mt-1 text-sm text-slate-500">
             {tx(
@@ -78,7 +97,7 @@ export default function GoodsExpensesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>NO</TableHead>
+                <TableHead>{tx('شماره', 'No.')}</TableHead>
                 <TableHead>{tx('نوعیت مصرف', 'Expense type')}</TableHead>
                 <TableHead>{tx('تعداد قلم', 'Lines')}</TableHead>
                 <TableHead>{tx('بیلانس', 'Balance')}</TableHead>
@@ -98,7 +117,7 @@ export default function GoodsExpensesPage() {
                   </TableCell>
                 </TableRow>
               ))}
-              <TableRow className="bg-slate-50 font-bold">
+              <TableRow className="bg-[var(--surface-secondary)] font-bold">
                 <TableCell />
                 <TableCell>{tx('جمله شد', 'Total')}</TableCell>
                 <TableCell />
@@ -107,10 +126,10 @@ export default function GoodsExpensesPage() {
             </TableBody>
           </Table>
         )}
-      </section>
+      </SectionCard>
 
-      <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="border-b border-slate-100 px-4 py-3">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="border-b border-[var(--border-subtle)] px-4 py-3">
           <h2 className="font-bold">{tx('حساب‌های مصرف جنس', 'Goods expense accounts')}</h2>
           <p className="mt-1 text-sm text-slate-500">
             {tx(
@@ -163,10 +182,10 @@ export default function GoodsExpensesPage() {
             </TableBody>
           </Table>
         )}
-      </section>
+      </SectionCard>
 
       <ExpenseEntryDialog open={entryOpen} onClose={() => setEntryOpen(false)} defaultBook="goods" />
       <ExpenseAccountDialog open={accountOpen} onClose={() => setAccountOpen(false)} />
-    </div>
+    </PageShell>
   );
 }

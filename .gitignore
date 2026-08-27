@@ -9,3 +9,8 @@ node_modules
 .turbo
 .DS_Store
 *.tsbuildinfo
+data/admin
+data/backups
+test-results/
+playwright-report/
+*.tmp

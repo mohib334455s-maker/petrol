@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { FileText, Plus, Wallet } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -16,8 +16,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
+import { ModuleSettingsButton } from '@/components/settings/module-settings-button';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { RecordActions } from '@/components/shared/record-actions';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
@@ -29,13 +29,20 @@ import { formatCurrency, formatNumber } from '@/lib/utils';
 import type { CompanyKey } from '@/lib/demo-data';
 import { useI18n } from '@/lib/i18n/store';
 import { useProductCatalog } from '@/lib/product-catalog';
-import { MEASUREMENT_UNITS } from '@/lib/catalog-master';
+import {
+  unitSelectOptions,
+  currencySelectOptions,
+  locationSelectOptions,
+  portSelectOptions,
+  countrySelectOptions,
+  findProduct,
+} from '@/lib/catalog-master';
 import { FlowLinks, PURCHASE_FLOW_STEPS } from '@/components/shared/flow-links';
-import { BrandDocumentHeader, CompanyLogo } from '@/components/brand/company-logo';
 import { exportContractDocument, exportContractsListDocument } from '@/lib/export';
 import { isContractOpenForExpenses } from '@/lib/permissions';
 import { contractValue, paymentProgress } from '@/lib/contract-payments';
 import { notifyAdminChange } from '@/lib/activity-store';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 export default function ContractsPage() {
   const { t, tn, locale, tx } = useI18n();
@@ -43,58 +50,113 @@ export default function ContractsPage() {
   const { company } = useCompanyStore();
   const { options: companyOptions, defaultCompany, showCompanyField } =
     useCompanyFormOptions();
+  const suppliers = useOpsStore((s) => s.suppliers);
   const items = useOpsStore((s) => s.contracts);
   const addContract = useOpsStore((s) => s.addContract);
   const updateContract = useOpsStore((s) => s.updateContract);
   const removeContract = useOpsStore((s) => s.removeContract);
   const searchParams = useSearchParams();
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
   const rows = items.filter((c) => matchesCompany(c.company, company));
   const activeRows = rows.filter((c) => isContractOpenForExpenses(c.status));
 
-  useEffect(() => {
-    if (searchParams.get('new') === '1') setCreateOpen(true);
-  }, [searchParams]);
+  const nextContractNo = `CT-${(company || defaultCompany || 'arya').toUpperCase()}-2026-${String(items.length + 1).padStart(3, '0')}`;
+
+  const supplierOptions = suppliers
+    .filter((s) => true)
+    .map((s) => ({ value: String(s.id), label: `${s.name} · ${s.country}` }));
 
   const contractFields = [
-    { key: 'number', label: locale === 'en' ? 'Contract no.' : 'شماره قرارداد', required: true, dir: 'ltr' as const, placeholder: '37-617' },
-    { key: 'supplierName', label: locale === 'en' ? 'Counterparty' : 'شرکت طرف قرارداد', required: true },
+    {
+      key: 'number',
+      label: tx('شماره قرارداد', 'Contract no.'),
+      required: true,
+      dir: 'ltr' as const,
+      placeholder: nextContractNo,
+      helper: tx('پیشنهاد خودکار — قابل ویرایش', 'Suggested sequence — editable'),
+    },
+    {
+      key: 'supplierId',
+      label: tx('شرکت طرف قرارداد', 'Supplier'),
+      type: 'select' as const,
+      required: true,
+      options: supplierOptions,
+      searchable: true,
+    },
     {
       key: 'productCode',
-      label: locale === 'en' ? 'Product' : 'نوع جنس',
+      label: tx('نوع جنس', 'Product'),
       type: 'select' as const,
+      required: true,
       options: catalog.map((p) => ({ value: p.code, label: `${p.label} (${p.unit})` })),
     },
     {
       key: 'unit',
-      label: locale === 'en' ? 'Unit' : 'واحد',
+      label: tx('واحد', 'Unit'),
       type: 'select' as const,
-      options: MEASUREMENT_UNITS.map((u) => ({
-        value: u.fa,
-        label: locale === 'en' ? u.en : u.fa,
-      })),
+      options: unitSelectOptions(locale, 'DIESEL'),
+      helper: tx('از کالا پر می‌شود؛ فقط واحدهای مجاز', 'Auto from product; change only if allowed'),
     },
-    { key: 'totalQty', label: locale === 'en' ? 'Total qty' : 'مقدار کل قرارداد', type: 'number' as const, required: true },
-    { key: 'wagons', label: locale === 'en' ? 'Wagons/trucks' : 'آمد واگن/موتر', type: 'number' as const },
-    { key: 'arrived', label: locale === 'en' ? 'Arrived qty' : 'آمد (مقدار)', type: 'number' as const },
-    { key: 'unloaded', label: locale === 'en' ? 'Unloaded' : 'تخلیه', type: 'number' as const },
-    { key: 'sold', label: locale === 'en' ? 'Sold' : 'فروش', type: 'number' as const },
-    { key: 'shortage', label: locale === 'en' ? 'Shortage' : 'کسری', type: 'number' as const },
-    { key: 'waste', label: locale === 'en' ? 'Waste' : 'ضایعات', type: 'number' as const },
-    { key: 'transit', label: locale === 'en' ? 'Transit' : 'ترانزیت', type: 'number' as const },
-    { key: 'pricePerUnit', label: locale === 'en' ? 'Unit price' : 'قیمت واحد', type: 'number' as const },
-    { key: 'location', label: locale === 'en' ? 'Location' : 'محل', placeholder: 'هرات (تورغندی)' },
+    {
+      key: 'totalQty',
+      label: tx('مقدار کل قرارداد', 'Contract qty'),
+      type: 'number' as const,
+      required: true,
+      min: 0,
+      step: '0.01',
+      suffix: tx('تن', 'tons'),
+      dir: 'ltr' as const,
+    },
+    {
+      key: 'pricePerUnit',
+      label: tx('قیمت واحد', 'Unit price'),
+      type: 'number' as const,
+      required: true,
+      min: 0,
+      step: '0.01',
+      dir: 'ltr' as const,
+    },
+    {
+      key: 'currency',
+      label: tx('ارز', 'Currency'),
+      type: 'select' as const,
+      options: currencySelectOptions(locale),
+    },
+    {
+      key: 'origin',
+      label: tx('مبدأ', 'Origin'),
+      type: 'select' as const,
+      options: countrySelectOptions(locale),
+    },
+    {
+      key: 'border',
+      label: tx('بندر / مرز', 'Border / Port'),
+      type: 'select' as const,
+      options: portSelectOptions(locale),
+    },
+    {
+      key: 'location',
+      label: tx('محل تخلیه', 'Unload location'),
+      type: 'select' as const,
+      options: locationSelectOptions(locale),
+    },
     {
       key: 'company',
       label: t('colCompany'),
       type: 'select' as const,
       options: companyOptions,
     },
-    { key: 'notes', label: t('colNotes') },
+    { key: 'notes', label: t('colNotes'), fullWidth: true },
+    {
+      key: 'totalValueHint',
+      label: tx('ارزش قرارداد (خودکار)', 'Contract value (auto)'),
+      type: 'readonly' as const,
+      helper: tx('مقدار × قیمت واحد', 'Qty × unit price'),
+    },
   ].filter((f) => f.key !== 'company' || showCompanyField);
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <FlowLinks
         steps={PURCHASE_FLOW_STEPS.map((s) => ({
           ...s,
@@ -102,28 +164,23 @@ export default function ContractsPage() {
         }))}
       />
 
-      <BrandDocumentHeader
-        company={company}
-        title={t('pageContracts')}
-        subtitle={tn('contractsDesc')}
-      />
-
       <PageHeader
         title={t('pageContracts')}
         description={tn('contractsDesc')}
         actions={
           <>
+            <ModuleSettingsButton module="contracts" />
             <ExportButtons
               filename="contracts"
               title={t('pageContracts')}
               company={company}
               columns={[
-                { key: 'number', label: locale === 'en' ? 'Contract' : 'شماره قرارداد' },
-                { key: 'supplierName', label: locale === 'en' ? 'Counterparty' : 'شرکت طرف' },
-                { key: 'product', label: locale === 'en' ? 'Product' : 'نوع جنس' },
-                { key: 'totalQty', label: locale === 'en' ? 'Total qty' : 'مقدار کل' },
-                { key: 'paidPct', label: locale === 'en' ? 'Paid %' : 'پرداخت٪' },
-                { key: 'paidAmount', label: locale === 'en' ? 'Paid' : 'پرداخت‌شده' },
+                { key: 'number', label: tx('شماره قرارداد', 'Contract') },
+                { key: 'supplierName', label: tx('شرکت طرف', 'Counterparty') },
+                { key: 'product', label: tx('نوع جنس', 'Product') },
+                { key: 'totalQty', label: tx('مقدار کل', 'Total qty') },
+                { key: 'paidPct', label: tx('پرداخت٪', 'Paid %') },
+                { key: 'paidAmount', label: tx('پرداخت‌شده', 'Paid') },
               ]}
               rows={rows.map((c) => {
                 const progress = paymentProgress(
@@ -164,48 +221,97 @@ export default function ContractsPage() {
                 )
               }
             />
-            <CompanySwitcher />
             <Link href="/dashboard/parties">
               <Button variant="outline">{t('pageParties')}</Button>
             </Link>
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="ms-2 h-4 w-4" />
-              {locale === 'en' ? 'New contract' : 'قرارداد جدید'}
+              {tx('قرارداد جدید', 'New contract')}
             </Button>
           </>
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="overflow-hidden rounded-2xl border-slate-200 shadow-none">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <Card className="overflow-hidden rounded-2xl border-[var(--border)] shadow-none">
           <CardContent className="p-4">
-            <p className="text-xs text-slate-500">تعداد قرارداد فعال</p>
-            <p className="mt-1 text-2xl font-bold num">{activeRows.length}</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl border-slate-200 shadow-none">
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">مجموع مقدار قرارداد</p>
-            <p className="mt-1 text-2xl font-bold num">
-              {formatNumber(rows.reduce((s, c) => s + c.totalQty, 0), 0)} تن
+            <p className="text-xs text-slate-500">{tx('ارزش قراردادهای فعال', 'Active contract value')}</p>
+            <p className="mt-1 text-xl font-bold num">
+              {formatCurrency(
+                activeRows.reduce(
+                  (s, c) => s + contractValue(c.totalQty, c.pricePerUnit),
+                  0
+                )
+              )}
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border-slate-200 shadow-none">
+        <Card className="rounded-2xl border-[var(--border)] shadow-none">
           <CardContent className="p-4">
-            <p className="text-xs text-slate-500">در ترانزیت</p>
-            <p className="mt-1 text-2xl font-bold num">
-              {formatNumber(rows.reduce((s, c) => s + c.transit, 0), 0)} تن
+            <p className="text-xs text-slate-500">{tx('مقدار در راه', 'Qty in transit')}</p>
+            <p className="mt-1 text-xl font-bold num">
+              {formatNumber(
+                rows.reduce((s, c) => s + Math.max(0, (c.totalQty || 0) - (c.arrived || 0)), 0),
+                0
+              )}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl border-[var(--border)] shadow-none">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500">{tx('مقدار رسیده', 'Arrived qty')}</p>
+            <p className="mt-1 text-xl font-bold num">
+              {formatNumber(rows.reduce((s, c) => s + (c.arrived || 0), 0), 0)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl border-[var(--border)] shadow-none">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500">{tx('باقی‌مانده', 'Remaining')}</p>
+            <p className="mt-1 text-xl font-bold num">
+              {formatNumber(
+                rows.reduce(
+                  (s, c) => s + Math.max(0, (c.totalQty || 0) - (c.unloaded || 0)),
+                  0
+                ),
+                0
+              )}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl border-[var(--border)] shadow-none">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500">{tx('بدهی تأمین‌کننده', 'Supplier debt')}</p>
+            <p className="mt-1 text-xl font-bold num text-rose-600">
+              {formatCurrency(
+                rows.reduce((s, c) => {
+                  const val = contractValue(c.totalQty, c.pricePerUnit);
+                  return s + Math.max(0, val - (c.paidAmount || 0));
+                }, 0)
+              )}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl border-[var(--border)] shadow-none">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500">{tx('نزدیک تکمیل', 'Near complete')}</p>
+            <p className="mt-1 text-xl font-bold num text-amber-700">
+              {
+                rows.filter((c) => {
+                  const t = c.totalQty || 0;
+                  return t > 0 && (c.arrived || 0) / t >= 0.85 && (c.arrived || 0) < t;
+                }).length
+              }
             </p>
           </CardContent>
         </Card>
       </div>
 
-      <div className="rounded-2xl border border-teal-200 bg-teal-50/60 px-4 py-3 text-sm leading-relaxed text-teal-900">
-        <p className="font-bold">
+      <div className="rounded-2xl border border-[var(--accent)]/30 bg-[var(--info-soft)] px-4 py-3 text-sm leading-relaxed text-[var(--text-primary)]">
+        <p className="font-bold text-[var(--accent)]">
           {tx('ثبت پرداخت قرارداد از کجا؟', 'Where to record contract payment?')}
         </p>
-        <p className="mt-1 text-teal-800">
+        <p className="mt-1 text-[var(--text-secondary)]">
           {tx(
             'روی شماره قرارداد کلیک کنید → در صفحه جزئیات بخش «پرداخت قرارداد» → دکمه «ثبت پرداخت». یا از ستون عملیات دکمه پرداخت را بزنید.',
             'Click contract number → on detail page open «Contract payments» → «Record payment». Or use the payment button in the actions column.'
@@ -213,40 +319,38 @@ export default function ContractsPage() {
         </p>
       </div>
 
-      <Card className="rounded-2xl border-slate-200 shadow-none">
-        <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
-          <CardTitle className="text-base">جدول قراردادها</CardTitle>
-          <CompanyLogo company={company === 'arya' ? 'arya' : 'turkmen'} size="sm" />
-        </CardHeader>
-        <CardContent className="px-0 pb-4 lg:pb-0">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar title={tx('جدول قراردادها', 'Contract list')} count={rows.length} />
+        </div>
           <ResponsiveData
             table={
               <div className="table-scroll">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>شماره قرارداد</TableHead>
-                <TableHead>شرکت طرف قرارداد</TableHead>
-                <TableHead>نوع جنس</TableHead>
-                <TableHead>مقدار کل قرارداد</TableHead>
-                <TableHead>آمد واگن/موتر</TableHead>
-                <TableHead>تخلیه</TableHead>
-                <TableHead>فروش</TableHead>
-                <TableHead>کسری</TableHead>
-                <TableHead>ضایعات</TableHead>
-                <TableHead>قابل فروش</TableHead>
-                <TableHead>ترانزیت</TableHead>
-                <TableHead>پرداخت‌شده</TableHead>
-                <TableHead>پرداخت٪</TableHead>
-                <TableHead>محل</TableHead>
-                <TableHead>وضعیت</TableHead>
-                <TableHead>شرکت</TableHead>
-                <TableHead className="text-end">عملیات</TableHead>
+                <TableHead>{tx('شماره قرارداد', 'Contract no.')}</TableHead>
+                <TableHead>{tx('شرکت طرف قرارداد', 'Counterparty')}</TableHead>
+                <TableHead>{tx('نوع جنس', 'Product')}</TableHead>
+                <TableHead>{tx('مقدار کل قرارداد', 'Contract qty')}</TableHead>
+                <TableHead>{tx('آمد واگن/موتر', 'Arrived wagons/vehicles')}</TableHead>
+                <TableHead>{tx('تخلیه', 'Unloaded')}</TableHead>
+                <TableHead>{tx('فروش', 'Sold')}</TableHead>
+                <TableHead>{tx('کسری', 'Shortage')}</TableHead>
+                <TableHead>{tx('ضایعات', 'Waste')}</TableHead>
+                <TableHead>{tx('قابل فروش', 'Sellable')}</TableHead>
+                <TableHead>{tx('ترانزیت', 'Transit')}</TableHead>
+                <TableHead>{tx('پرداخت‌شده', 'Paid')}</TableHead>
+                <TableHead>{tx('پرداخت٪', 'Paid %')}</TableHead>
+                <TableHead>{tx('محل', 'Location')}</TableHead>
+                <TableHead>{tx('وضعیت', 'Status')}</TableHead>
+                <TableHead>{tx('شرکت', 'Company')}</TableHead>
+                <TableHead className="text-end">{tx('عملیات', 'Actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.length === 0 ? (
-                <TableEmpty colSpan={17} message="هنوز قراردادی ثبت نشده است" />
+                <TableEmpty colSpan={17} message={tx('هنوز قراردادی ثبت نشده است', 'No contracts yet')} />
               ) : null}
               {rows.map((c) => {
                 const progress = paymentProgress(
@@ -304,12 +408,12 @@ export default function ContractsPage() {
                         })
                       }
                     >
-                      {isContractOpenForExpenses(c.status) ? 'فعال' : 'غیرفعال'}
+                      {isContractOpenForExpenses(c.status) ? tx('فعال', 'Active') : tx('غیرفعال', 'Inactive')}
                     </Button>
                   </TableCell>
                   <TableCell>
                     <Badge variant="info">
-                      {c.company === 'arya' ? 'آریا' : 'ترکمن'}
+                      {c.company === 'arya' ? tx('آریا', 'Aria') : tx('ترکمن', 'Turkmen')}
                     </Badge>
                   </TableCell>
                   <TableCell>
@@ -329,7 +433,7 @@ export default function ContractsPage() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        title="خروجی قرارداد"
+                        title={tx('خروجی قرارداد', 'Export contract')}
                         className="border-emerald-200 text-emerald-800"
                         onClick={() =>
                           void exportContractDocument({
@@ -358,7 +462,7 @@ export default function ContractsPage() {
                         <FileText className="h-3.5 w-3.5" />
                       </Button>
                       <RecordActions
-                      title="قرارداد"
+                      title={tx('قرارداد', 'Contract')}
                       detailHref={`/dashboard/contracts/${c.id}`}
                       row={{
                         number: c.number,
@@ -369,12 +473,12 @@ export default function ContractsPage() {
                         sellable: c.sellable,
                       }}
                       fields={[
-                        { key: 'number', label: 'شماره' },
-                        { key: 'supplierName', label: 'تأمین‌کننده' },
-                        { key: 'product', label: 'کالا' },
-                        { key: 'totalQty', label: 'مقدار کل' },
-                        { key: 'location', label: 'محل' },
-                        { key: 'sellable', label: 'قابل فروش' },
+                        { key: 'number', label: tx('شماره', 'Number') },
+                        { key: 'supplierName', label: tx('تأمین‌کننده', 'Supplier') },
+                        { key: 'product', label: tx('کالا', 'Product') },
+                        { key: 'totalQty', label: tx('مقدار کل', 'Total qty') },
+                        { key: 'location', label: tx('محل', 'Location') },
+                        { key: 'sellable', label: tx('قابل فروش', 'Sellable') },
                       ]}
                       onSave={(next) => {
                         updateContract(c.id, {
@@ -410,7 +514,7 @@ export default function ContractsPage() {
             }
             cards={
               rows.length === 0 ? (
-                <p className="py-10 text-center text-sm text-slate-500">هنوز قراردادی ثبت نشده است</p>
+                <p className="py-10 text-center text-sm text-slate-500">{tx('هنوز قراردادی ثبت نشده است', 'No contracts yet')}</p>
               ) : (
                 rows.map((c) => {
                   const progress = paymentProgress(
@@ -421,39 +525,39 @@ export default function ContractsPage() {
                   <MobileRecordCard
                     key={c.id}
                     title={c.supplierName}
-                    subtitle={`قرارداد ${c.number} · ${c.product}`}
+                    subtitle={tx(`قرارداد ${c.number} · ${c.product}`, `Contract ${c.number} · ${c.product}`)}
                     badge={
                       <Badge variant={isContractOpenForExpenses(c.status) ? 'info' : 'warning'}>
-                        {isContractOpenForExpenses(c.status) ? 'فعال' : 'غیرفعال'} ·{' '}
-                        {c.company === 'arya' ? 'آریا' : 'ترکمن'}
+                        {isContractOpenForExpenses(c.status) ? tx('فعال', 'Active') : tx('غیرفعال', 'Inactive')} ·{' '}
+                        {c.company === 'arya' ? tx('آریا', 'Aria') : tx('ترکمن', 'Turkmen')}
                       </Badge>
                     }
                     metrics={[
-                      { label: 'مقدار کل', value: formatNumber(c.totalQty, 0) },
-                      { label: 'پرداخت‌شده', value: formatCurrency(progress.paidAmount) },
-                      { label: 'پرداخت٪', value: `${progress.percent}%` },
-                      { label: 'قابل فروش', value: formatNumber(c.sellable, 0) },
+                      { label: tx('مقدار کل', 'Total qty'), value: formatNumber(c.totalQty, 0) },
+                      { label: tx('پرداخت‌شده', 'Paid'), value: formatCurrency(progress.paidAmount) },
+                      { label: tx('پرداخت٪', 'Paid %'), value: `${progress.percent}%` },
+                      { label: tx('قابل فروش', 'Sellable'), value: formatNumber(c.sellable, 0) },
                     ]}
                     extra={
                       <>
-                        <ExtraRow label="آمد" value={formatNumber(c.arrived, 0)} />
-                        <ExtraRow label="تخلیه" value={formatNumber(c.unloaded, 0)} />
-                        <ExtraRow label="فروش" value={formatNumber(c.sold, 0)} />
-                        <ExtraRow label="کسری" value={formatNumber(c.shortage, 0)} />
-                        <ExtraRow label="ضایعات" value={formatNumber(c.waste, 0)} />
+                        <ExtraRow label={tx('آمد', 'Arrived')} value={formatNumber(c.arrived, 0)} />
+                        <ExtraRow label={tx('تخلیه', 'Unloaded')} value={formatNumber(c.unloaded, 0)} />
+                        <ExtraRow label={tx('فروش', 'Sold')} value={formatNumber(c.sold, 0)} />
+                        <ExtraRow label={tx('کسری', 'Shortage')} value={formatNumber(c.shortage, 0)} />
+                        <ExtraRow label={tx('ضایعات', 'Waste')} value={formatNumber(c.waste, 0)} />
                       </>
                     }
                     footer={
                       <div className="flex flex-wrap gap-2">
                         <Link href={`/dashboard/contracts/${c.id}?pay=1`}>
                           <Button size="sm" variant="outline" className="border-teal-200 text-teal-800">
-                            <Wallet className="ml-2 h-4 w-4" />
+                            <Wallet className="me-2 h-4 w-4" />
                             {tx('ثبت پرداخت', 'Payment')}
                           </Button>
                         </Link>
                         <RecordActions
                         layout="buttons"
-                        title="قرارداد"
+                        title={tx('قرارداد', 'Contract')}
                         detailHref={`/dashboard/contracts/${c.id}`}
                         row={{
                           number: c.number,
@@ -464,12 +568,12 @@ export default function ContractsPage() {
                           sellable: c.sellable,
                         }}
                         fields={[
-                          { key: 'number', label: 'شماره' },
-                          { key: 'supplierName', label: 'تأمین‌کننده' },
-                          { key: 'product', label: 'کالا' },
-                          { key: 'totalQty', label: 'مقدار کل' },
-                          { key: 'location', label: 'محل' },
-                          { key: 'sellable', label: 'قابل فروش' },
+                          { key: 'number', label: tx('شماره', 'Number') },
+                          { key: 'supplierName', label: tx('تأمین‌کننده', 'Supplier') },
+                          { key: 'product', label: tx('کالا', 'Product') },
+                          { key: 'totalQty', label: tx('مقدار کل', 'Total qty') },
+                          { key: 'location', label: tx('محل', 'Location') },
+                          { key: 'sellable', label: tx('قابل فروش', 'Sellable') },
                         ]}
                         onSave={(next) => {
                           updateContract(c.id, {
@@ -491,53 +595,78 @@ export default function ContractsPage() {
               )
             }
           />
-        </CardContent>
-      </Card>
+      </SectionCard>
 
       <CompactFormDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title={locale === 'en' ? 'New contract' : 'قرارداد جدید'}
-        description={
-          locale === 'en'
-            ? 'Full contract form — all summary columns can be entered here.'
-            : 'فرم کامل قرارداد — همه ستون‌های جدول قابل ثبت هستند. قابل فروش خودکار محاسبه می‌شود.'
-        }
+        title={tx('قرارداد جدید', 'New contract')}
+        description={tx(
+          'فقط فیلدهای Master Data. آمد/تخلیه/فروش از عملیات واقعی محاسبه می‌شود — اینجا تایپ نمی‌شود.',
+          'Master-data fields only. Arrivals/unload/sales come from operations — not typed here.',
+        )}
         size="xl"
         fields={contractFields}
-        submitLabel={locale === 'en' ? 'Save contract' : 'ثبت قرارداد'}
+        initial={{
+          number: nextContractNo,
+          productCode: 'DIESEL',
+          unit: 'تن',
+          currency: 'USD',
+          origin: 'ترکمنستان',
+          border: 'بندر حیرتان',
+          location: 'حیرتان',
+          company: defaultCompany,
+          totalQty: '',
+          pricePerUnit: '',
+          totalValueHint: '—',
+        }}
+        submitLabel={tx('ثبت قرارداد', 'Save contract')}
+        onFieldChange={(key, value, all) => {
+          const patch: Record<string, string> = {};
+          if (key === 'productCode') {
+            const p = findProduct(value);
+            if (p) {
+              patch.unit = p.unit;
+            }
+          }
+          const qty = Number(key === 'totalQty' ? value : all.totalQty) || 0;
+          const price = Number(key === 'pricePerUnit' ? value : all.pricePerUnit) || 0;
+          if (qty > 0 && price > 0) {
+            patch.totalValueHint = formatCurrency(qty * price);
+          }
+          return patch;
+        }}
         onSubmit={(v) => {
           const product = catalog.find((p) => p.code === v.productCode);
-          const arrived = Number(v.arrived || 0);
-          const unloaded = Number(v.unloaded || 0);
-          const sold = Number(v.sold || 0);
-          const shortage = Number(v.shortage || 0);
-          const waste = Number(v.waste || 0);
-          const base = unloaded || arrived || Number(v.totalQty || 0);
-          const sellable = Math.max(0, base - sold - shortage - waste);
+          const supplier = suppliers.find((s) => s.id === Number(v.supplierId));
+          if (!supplier) return;
           addContract({
             ...emptyContract((v.company as CompanyKey) || defaultCompany),
-            number: v.number.trim(),
-            supplierName: v.supplierName.trim(),
-            product: product?.label || v.productCode,
+            number: (v.number || nextContractNo).trim(),
+            supplierName: supplier.name,
+            supplierId: supplier.id,
+            product: product?.label || product?.name || v.productCode,
             productCode: v.productCode,
             unit: v.unit || product?.unit || 'تن',
             totalQty: Number(v.totalQty || 0),
-            wagons: Number(v.wagons || 0),
-            arrived,
-            unloaded,
-            sold,
-            shortage,
-            waste,
-            sellable,
-            transit: Number(v.transit || 0),
+            wagons: 0,
+            arrived: 0,
+            unloaded: 0,
+            sold: 0,
+            shortage: 0,
+            waste: 0,
+            sellable: 0,
+            transit: 0,
             pricePerUnit: Number(v.pricePerUnit || 0),
-            location: v.location.trim(),
+            location: v.location || '',
             company: (v.company as CompanyKey) || defaultCompany,
-            notes: v.notes || '',
+            notes: [v.notes, v.origin ? `مبدأ: ${v.origin}` : '', v.border ? `بندر: ${v.border}` : '', v.currency ? `ارز: ${v.currency}` : '']
+              .filter(Boolean)
+              .join(' · '),
+            status: 'draft',
           });
         }}
       />
-    </div>
+    </PageShell>
   );
 }

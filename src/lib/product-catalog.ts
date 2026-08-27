@@ -32,7 +32,7 @@ export function useProductCatalog(): CatalogProduct[] {
     const source =
       fromSettings.length > 0
         ? fromSettings
-        : MASTER_PRODUCTS.map((p) => ({
+        : MASTER_PRODUCTS.filter((p) => p.active).map((p) => ({
             code: p.code,
             name: p.name,
             nameEn: p.nameEn,

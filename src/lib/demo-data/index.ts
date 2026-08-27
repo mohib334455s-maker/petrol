@@ -17,6 +17,7 @@ export type CustomerRecord = {
   code: string;
   name: string;
   phone: string;
+  address?: string;
   creditLimit: number;
   status: 'active' | 'warning';
   lastTxn: string;
@@ -47,6 +48,16 @@ export type CustomerLedgerRow = {
   relatedCustomerId?: number;
   relatedCustomerName?: string;
   sourceUnitPrice?: number;
+  /** Source stock provenance for purchase history */
+  contractId?: number;
+  contractNumber?: string;
+  partyId?: number;
+  partyNumber?: string;
+  stockLotId?: number;
+  wagonNumber?: string;
+  /** Shared Business Transaction Engine id */
+  transactionId?: number;
+  transactionNumber?: string;
 };
 
 export const customers: CustomerRecord[] = [];
@@ -80,6 +91,15 @@ export type RepresentativeRecord = {
 
 export const representatives: RepresentativeRecord[] = [];
 
+export type ContractFinancialStatus =
+  | 'not_invoiced'
+  | 'partially_invoiced'
+  | 'fully_invoiced'
+  | 'partially_paid'
+  | 'paid'
+  | 'outstanding'
+  | 'overdue';
+
 export type ContractRecord = {
   id: number;
   number: string;
@@ -99,8 +119,12 @@ export type ContractRecord = {
   location: string;
   company: CompanyKey;
   pricePerUnit: number;
-  /** Sum of recorded payments toward this contract */
+  /** Settlement currency for this contract (default USD). */
+  currency?: string;
+  /** Projection — rebuild via recalculateContractFinancialStatus */
   paidAmount?: number;
+  /** Projection — never set manually by UI */
+  financialStatus?: ContractFinancialStatus;
   status: string;
   wagons?: number;
   notes?: string;

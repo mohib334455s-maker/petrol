@@ -16,6 +16,14 @@ export type CustomRole = {
   companyNetworkOnly: boolean;
   blockMobile: boolean;
   allowedCidrs: string[];
+  /** Role is active and may log in */
+  active: boolean;
+  /** Login username for this role's dedicated user */
+  loginUsername?: string;
+  /** Plain password in demo; hashed in production path */
+  loginPassword?: string;
+  loginFullName?: string;
+  loginCompanyAccess?: 'arya' | 'turkmen' | 'both';
   createdAt: string;
 };
 
@@ -51,6 +59,11 @@ export const useCustomRolesStore = create<CustomRolesState>()(
           companyNetworkOnly: input.companyNetworkOnly ?? false,
           blockMobile: input.blockMobile ?? false,
           allowedCidrs: input.allowedCidrs?.length ? input.allowedCidrs : DEFAULT_COMPANY_CIDRS,
+          active: input.active ?? true,
+          loginUsername: input.loginUsername?.trim().toLowerCase(),
+          loginPassword: input.loginPassword,
+          loginFullName: input.loginFullName?.trim(),
+          loginCompanyAccess: input.loginCompanyAccess ?? 'arya',
           createdAt: new Date().toISOString(),
         };
         set({ roles: [...get().roles.filter((r) => r.id !== id), role] });
@@ -109,5 +122,34 @@ export async function syncRolesToServer(customRoles: CustomRole[]) {
     });
   } catch {
     /* offline / demo */
+  }
+}
+
+/** Sync login credentials created with each active role to demo auth. */
+export async function syncRoleLoginUsers(customRoles: CustomRole[]) {
+  try {
+    const users = customRoles
+      .filter((r) => r.active && r.loginUsername && r.loginPassword)
+      .map((r, i) => ({
+        id: 100 + i,
+        username: r.loginUsername!.trim().toLowerCase(),
+        email: r.loginUsername!.trim().toLowerCase(),
+        password: r.loginPassword!,
+        fullName: r.loginFullName?.trim() || r.name,
+        role: r.id,
+        roleName: r.name,
+        companyAccess: r.loginCompanyAccess || 'arya',
+        active: true,
+        createdAt: r.createdAt,
+        updatedAt: new Date().toISOString(),
+      }));
+    await fetch('/api/admin/demo-users', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ users }),
+    });
+  } catch {
+    /* offline */
   }
 }

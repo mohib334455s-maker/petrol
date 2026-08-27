@@ -44,7 +44,7 @@ export function TabsList({
   return (
     <div
       className={cn(
-        'inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1',
+        'inline-flex min-h-10 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface-secondary)] p-1',
         className
       )}
       {...props}
@@ -69,10 +69,10 @@ export function TabsTrigger({
       type="button"
       onClick={() => ctx.setValue(value)}
       className={cn(
-        'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+        'min-h-8 rounded-[calc(var(--radius-control)-0.2rem)] px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]',
         active
-          ? 'bg-white text-slate-900 shadow-sm'
-          : 'text-slate-600 hover:text-slate-900',
+          ? 'bg-[var(--card-bg)] text-[var(--text-primary)] shadow-[var(--shadow-card)]'
+          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]',
         className
       )}
     >

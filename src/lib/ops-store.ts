@@ -12,13 +12,31 @@ import type {
   SupplierRecord,
 } from '@/lib/demo-data';
 import { emptyGoods } from '@/lib/demo-data';
+import {
+  pgBankToOpsRow,
+  pgCustomerToRecord,
+  pgExchangeHouseToOpsRow,
+  pgProductToCrudRow,
+  pgSupplierToRecord,
+  pgWarehouseToEntity,
+} from '@/lib/master-data-mappers';
 import type {
   CompanyPurchase,
   PurchaseInvoice,
   PurchaseOrder,
   PurchaseStatus,
 } from '@/lib/purchase-flow';
-import type { StockLot, WarehouseEntity } from '@/lib/stock-lots';
+import type { SaleDelivery, SaleOrder, SalesInvoice } from '@/lib/sales-flow';
+import {
+  canDeliverQty,
+  canSellQty,
+  deriveSaleStatus,
+  lotAvailable,
+  saleRemaining,
+} from '@/lib/sales-flow';
+import type { WarehouseTransfer, TransferStatus } from '@/lib/warehouse-transfer';
+import type { AttachmentRecord, AuditEntry, ApprovalRequest } from '@/lib/enterprise-docs';
+import type { PortEntity, StockLot, WarehouseEntity } from '@/lib/stock-lots';
 import { todayIso } from '@/lib/purchase-flow';
 import type { CustomerGoodsLot, GoodsResale } from '@/lib/customer-resale';
 import { jalaliFromIso, lastLedgerBalances } from '@/lib/customer-resale';
@@ -26,8 +44,25 @@ import type { ExpenseAccount, ExpenseEntry } from '@/lib/expense-ledger';
 import type { StorageCashEntry, StorageGoodsMove, WagonRentStay } from '@/lib/storage-ledger';
 import { accrueWagonRent, wagonRentDetails } from '@/lib/storage-ledger';
 import { emptyMarks, nextJournalBookNumber } from '@/lib/journal';
-import { isContractOpenForExpenses, isPartyOpenForExpenses } from '@/lib/permissions';
+import {
+  canAddPartyToContract,
+  isContractOpenForExpenses,
+  isPartyOpenForExpenses,
+} from '@/lib/permissions';
 import { partyHasOpenStock, partyPatchAfterLoad, partyPatchAfterUnload } from '@/lib/party-storage';
+import {
+  appendWagonTimeline,
+  applyEtaDelay,
+  emptyWagon,
+  type WagonEntity,
+} from '@/lib/wagons';
+import {
+  derivePartyStatus,
+  normalizeWagonStatus,
+  shortagePct,
+  type WagonStatus,
+} from '@/lib/ops-lifecycle';
+import { canStartUnload, isWagonAlreadyUnloaded, assertWagonTransition } from '@/lib/wagon-lifecycle';
 import {
   formatJalali,
   formatJalaliWeekday,
@@ -40,15 +75,37 @@ import {
   nextRemittanceNo,
   nextTxnNumber,
 } from '@/lib/exchange-ledger';
+import {
+  wouldDuplicateContractPurchase,
+  recalculateContractFinancialStatus as recalcContractFin,
+  type PurchaseKind,
+} from '@/lib/purchase-architecture';
 import type { ContractPayment } from '@/lib/contract-payments';
 import { amountFromPercent, contractValue } from '@/lib/contract-payments';
+import {
+  createBusinessTransaction as engineCreate,
+  reverseBusinessTransaction as engineReverse,
+  allocateExistingPayment as engineAllocateExisting,
+  type BusinessTransaction,
+  type CreateTxnInput,
+  type EngineDeps,
+  type EngineStateSlice,
+  type SupplierLedgerRow,
+  type TransactionAllocationLine,
+} from '@/lib/transactions';
+import {
+  rebuildCustomerBalancesFromLedger,
+  rebuildSupplierBalancesFromLedger,
+} from '@/lib/transactions/balances';
 
 export type OpsRow = Record<string, unknown> & {
   id: number;
 };
 
-type PurchaseOrderInput = Omit<PurchaseOrder, 'id' | 'code' | 'amount' | 'status'> & {
+type PurchaseOrderInput = Omit<PurchaseOrder, 'id' | 'code' | 'amount' | 'status' | 'chainRef' | 'purchaseKind'> & {
   status?: PurchaseStatus;
+  chainRef?: string;
+  purchaseKind?: PurchaseKind;
 };
 
 type CompanyPurchaseInput = {
@@ -61,6 +118,10 @@ type CompanyPurchaseInput = {
   location: string;
   contract: string;
   notes: string;
+  warehouseId?: number;
+  receivedQty?: number;
+  rejectedQty?: number;
+  createStock?: boolean;
 };
 
 type InvoicePatch = Partial<
@@ -115,8 +176,17 @@ type OpsState = {
   purchaseOrders: PurchaseOrder[];
   purchaseInvoices: PurchaseInvoice[];
   companyPurchases: CompanyPurchase[];
+  saleOrders: SaleOrder[];
+  saleDeliveries: SaleDelivery[];
+  salesInvoices: SalesInvoice[];
+  warehouseTransfers: WarehouseTransfer[];
+  attachments: AttachmentRecord[];
+  auditLog: AuditEntry[];
+  approvals: ApprovalRequest[];
   warehouseEntities: WarehouseEntity[];
+  ports: PortEntity[];
   stockLots: StockLot[];
+  wagons: WagonEntity[];
   customerLedgers: Record<number, CustomerLedgerRow[]>;
   customerGoodsLots: CustomerGoodsLot[];
   goodsResales: GoodsResale[];
@@ -127,6 +197,18 @@ type OpsState = {
   wagonRentStays: WagonRentStay[];
   exchangeTxns: ExchangeTxn[];
   contractPayments: ContractPayment[];
+  businessTransactions: BusinessTransaction[];
+  documentSequences: Record<string, number>;
+  supplierLedgers: Record<number, SupplierLedgerRow[]>;
+  createBusinessTransaction: (input: CreateTxnInput) => BusinessTransaction | null;
+  reverseBusinessTransaction: (transactionId: number, by?: string) => BusinessTransaction | null;
+  allocateExistingPayment: (
+    transactionId: number,
+    allocations: Array<Omit<TransactionAllocationLine, 'id'>>,
+    options?: { replaceOnAccount?: boolean }
+  ) => BusinessTransaction | null;
+  recalculateContractFinancialStatus: (contractId: number) => void;
+  rebuildBalancesFromLedgers: () => void;
   addContract: (input: Omit<ContractRecord, 'id'>) => ContractRecord;
   updateContract: (id: number, patch: Partial<ContractRecord>) => void;
   removeContract: (id: number) => void;
@@ -139,7 +221,38 @@ type OpsState = {
     notes?: string;
   }) => ContractPayment | null;
   removeContractPayment: (id: number) => void;
+  addWagon: (input: Omit<WagonEntity, 'id' | 'timeline' | 'createdAt' | 'updatedAt'> & {
+    timeline?: WagonEntity['timeline'];
+  }) => WagonEntity | null;
+  updateWagon: (id: number, patch: Partial<WagonEntity>) => void;
+  removeWagon: (id: number) => void;
+  setWagonStatus: (id: number, status: WagonStatus, note?: string, at?: string) => void;
+  unloadWagon: (input: {
+    wagonId: number;
+    unloadedWeight: number;
+    warehouseId: number;
+    date: string;
+    wasteWeight?: number;
+    notes?: string;
+    documentRef?: string;
+  }) => { wagon: WagonEntity; lot: StockLot; shortage: number; shortagePct: number } | null;
+  syncPartyStatusFromWagons: (partyId: number) => void;
   setCustomers: (rows: CustomerRecord[]) => void;
+  cacheCustomersFromApi: (rows: Record<string, unknown>[]) => void;
+  cacheSuppliersFromApi: (rows: Record<string, unknown>[]) => void;
+  cacheWarehousesFromApi: (rows: Record<string, unknown>[], companyKey: CompanyKey) => void;
+  cacheBanksFromApi: (rows: Record<string, unknown>[], companyKey: CompanyKey) => void;
+  cacheExchangeHousesFromApi: (rows: Record<string, unknown>[]) => void;
+  cacheProductsFromApi: (rows: Record<string, unknown>[]) => void;
+  hydrateMasterDataCache: (payload: {
+    customers?: Record<string, unknown>[];
+    suppliers?: Record<string, unknown>[];
+    products?: Record<string, unknown>[];
+    warehouses?: Record<string, unknown>[];
+    banks?: Record<string, unknown>[];
+    exchangeHouses?: Record<string, unknown>[];
+    companyKey: CompanyKey;
+  }) => void;
   setSuppliers: (rows: SupplierRecord[]) => void;
   setRepresentatives: (rows: RepresentativeRecord[]) => void;
   getList: (key: string) => OpsRow[];
@@ -171,13 +284,64 @@ type OpsState = {
   getExchangeTxns: (houseId: number) => ExchangeTxn[];
   getCrud: (key: string) => CrudRow[] | undefined;
   setCrud: (key: string, rows: CrudRow[]) => void;
-  addPurchaseOrder: (input: PurchaseOrderInput) => PurchaseOrder;
+  addPurchaseOrder: (input: PurchaseOrderInput) => PurchaseOrder | null;
   setPurchaseOrderStatus: (id: number, status: PurchaseStatus) => void;
   createCompanyPurchaseFromOrder: (input: CompanyPurchaseInput) => CompanyPurchase | null;
+  createPurchaseInvoiceFromCompanyPurchase: (companyPurchaseId: number, opts?: {
+    code?: string;
+    dueDate?: string;
+    notes?: string;
+  }) => PurchaseInvoice | null;
+  createSupplierInvoice: (input: {
+    supplierId: number;
+    supplierName: string;
+    company: CompanyKey;
+    amount: number;
+    qty?: number;
+    product?: string;
+    date: string;
+    dueDate?: string;
+    code?: string;
+    notes?: string;
+    contractId?: number;
+    contractNumber?: string;
+    partyId?: number;
+    partyNumber?: string;
+    purchaseOrderId?: number;
+    goodsReceiptId?: number;
+    currency?: string;
+  }) => PurchaseInvoice | null;
   updatePurchaseInvoice: (id: number, patch: InvoicePatch) => void;
+  addSaleOrder: (input: Omit<SaleOrder, 'id' | 'code' | 'amount' | 'deliveredQty' | 'status' | 'chainRef'> & {
+    status?: SaleOrder['status'];
+    code?: string;
+  }) => SaleOrder | null;
+  confirmSaleOrder: (id: number) => boolean;
+  postSalesInvoiceForSale: (saleOrderId: number) => SalesInvoice | null;
+  cancelSaleOrder: (id: number) => boolean;
+  addSaleDelivery: (input: {
+    saleOrderId: number;
+    qty: number;
+    date: string;
+    vehicle?: string;
+    notes?: string;
+  }) => SaleDelivery | null;
+  addWarehouseTransfer: (input: Omit<WarehouseTransfer, 'id' | 'code' | 'status'> & {
+    status?: TransferStatus;
+  }) => WarehouseTransfer | null;
+  setWarehouseTransferStatus: (id: number, status: TransferStatus, by?: string) => boolean;
+  addAttachment: (input: Omit<AttachmentRecord, 'id'>) => AttachmentRecord;
+  pushAudit: (input: Omit<AuditEntry, 'id'>) => void;
+  requestApproval: (input: Omit<ApprovalRequest, 'id' | 'status' | 'requestedAt'> & {
+    requestedAt?: string;
+  }) => ApprovalRequest;
+  decideApproval: (id: number, decision: 'approved' | 'rejected', by: string) => boolean;
   addWarehouse: (input: Omit<WarehouseEntity, 'id'>) => WarehouseEntity;
   updateWarehouse: (id: number, patch: Partial<WarehouseEntity>) => void;
   removeWarehouse: (id: number) => void;
+  addPort: (input: Omit<PortEntity, 'id'>) => PortEntity;
+  updatePort: (id: number, patch: Partial<PortEntity>) => void;
+  removePort: (id: number) => void;
   receiveToWarehouse: (input: {
     warehouseId: number;
     productCode: string;
@@ -185,10 +349,13 @@ type OpsState = {
     unit: string;
     qty: number;
     unitPrice?: number;
+    landedCostPerUnit?: number;
     contractId: number;
     contractNumber: string;
     partyId?: number;
     partyNumber?: string;
+    wagonId?: number;
+    wagonNumber?: string;
     supplierName: string;
     company: CompanyKey;
     notes?: string;
@@ -204,7 +371,7 @@ type OpsState = {
   addStorageGoodsMove: (input: Omit<StorageGoodsMove, 'id'> & { stockLotId?: number }) => StorageGoodsMove | null;
   addWagonRentStay: (input: Omit<WagonRentStay, 'id' | 'status' | 'settledEntryId'>) => WagonRentStay;
   settleWagonRent: (stayId: number, rentEndDate?: string) => StorageCashEntry | null;
-  setPartyStatus: (partyId: number, status: 'active' | 'inactive') => void;
+  setPartyStatus: (partyId: number, status: string) => void;
   setStockLotStatus: (lotId: number, status: StockLot['status']) => void;
 };
 
@@ -367,6 +534,41 @@ function txnKindFallback(kind: ExchangeTxnKind) {
   return map[kind];
 }
 
+function makeEngineDeps(
+  get: () => OpsState,
+  set: (
+    partial: Partial<OpsState> | ((s: OpsState) => Partial<OpsState>)
+  ) => void
+): EngineDeps {
+  return {
+    nextId,
+    get: () => get() as unknown as EngineStateSlice,
+    set: (partial) => {
+      if (typeof partial === 'function') {
+        set((s) => partial(s as unknown as EngineStateSlice) as Partial<OpsState>);
+      } else {
+        set(partial as Partial<OpsState>);
+      }
+    },
+    patchCustomerBalances: (customers, customerId, company, productCode, goodsDelta, cashDelta, date) =>
+      patchCustomerBalances(
+        customers as CustomerRecord[],
+        customerId,
+        company,
+        productCode,
+        goodsDelta,
+        cashDelta,
+        date
+      ),
+    appendCustomerLedger: (ledgers, customerId, row) =>
+      appendCustomerLedger(
+        ledgers as Record<number, CustomerLedgerRow[]>,
+        customerId,
+        row as Parameters<typeof appendCustomerLedger>[2]
+      ) as EngineStateSlice['customerLedgers'],
+  };
+}
+
 export const useOpsStore = create<OpsState>()(
   persist(
     (set, get) => ({
@@ -379,8 +581,17 @@ export const useOpsStore = create<OpsState>()(
       purchaseOrders: [],
       purchaseInvoices: [],
       companyPurchases: [],
+      saleOrders: [],
+      saleDeliveries: [],
+      salesInvoices: [],
+      warehouseTransfers: [],
+      attachments: [],
+      auditLog: [],
+      approvals: [],
       warehouseEntities: [],
+      ports: [],
       stockLots: [],
+      wagons: [],
       customerLedgers: {},
       customerGoodsLots: [],
       goodsResales: [],
@@ -391,6 +602,48 @@ export const useOpsStore = create<OpsState>()(
       wagonRentStays: [],
       exchangeTxns: [],
       contractPayments: [],
+      businessTransactions: [],
+      documentSequences: {},
+      supplierLedgers: {},
+      createBusinessTransaction: (input) => {
+        const txn = engineCreate(makeEngineDeps(get, set), input);
+        if (txn && input.contractId) {
+          get().recalculateContractFinancialStatus(input.contractId);
+        }
+        if (txn && (input.type === 'SUPPLIER_INVOICE' || input.type === 'PURCHASE_INVOICE')) {
+          const inv = get().purchaseInvoices.find((i) => i.transactionId === txn.id);
+          if (inv?.contractId) get().recalculateContractFinancialStatus(inv.contractId);
+        }
+        return txn;
+      },
+      reverseBusinessTransaction: (transactionId, by) =>
+        engineReverse(makeEngineDeps(get, set), transactionId, by),
+      allocateExistingPayment: (transactionId, allocations, options) =>
+        engineAllocateExisting(makeEngineDeps(get, set), transactionId, allocations, options),
+      recalculateContractFinancialStatus: (contractId) => {
+        const s = get();
+        const contract = s.contracts.find((c) => c.id === contractId);
+        if (!contract) return;
+        const { paidAmount, financialStatus } = recalcContractFin({
+          contract,
+          invoices: s.purchaseInvoices,
+          businessTransactions: s.businessTransactions,
+          expenses: s.expenseEntries,
+          unloadedQty: contract.unloaded,
+        });
+        set({
+          contracts: s.contracts.map((c) =>
+            c.id === contractId ? { ...c, paidAmount, financialStatus } : c
+          ),
+        });
+      },
+      rebuildBalancesFromLedgers: () => {
+        const s = get();
+        set({
+          customers: rebuildCustomerBalancesFromLedger(s.customers, s.customerLedgers),
+          suppliers: rebuildSupplierBalancesFromLedger(s.suppliers, s.supplierLedgers),
+        });
+      },
       addContract: (input) => {
         const row: ContractRecord = {
           ...input,
@@ -419,28 +672,52 @@ export const useOpsStore = create<OpsState>()(
           amount = amountFromPercent(value, percent);
         }
         if (!amount || amount <= 0) return null;
-        const payment: ContractPayment = {
-          id: nextId(get().contractPayments),
+        const txn = engineCreate(makeEngineDeps(get, set), {
+          type: 'CONTRACT_PAYMENT',
+          company: contract.company,
+          date: input.dateIso,
+          amount,
+          currency: 'USD',
+          supplierId: contract.supplierId || undefined,
+          supplierName: contract.supplierName,
           contractId: contract.id,
           contractNumber: contract.number,
-          dateIso: input.dateIso,
-          amount,
-          percent: percent || (value > 0 ? Math.round((amount / value) * 1000) / 10 : undefined),
-          method: input.method || '',
-          notes: input.notes || '',
-          company: contract.company,
-        };
-        const contractPayments = [payment, ...get().contractPayments];
-        const paidAmount = contractPayments
-          .filter((p) => p.contractId === contract.id)
-          .reduce((s, p) => s + p.amount, 0);
-        set({
-          contractPayments,
-          contracts: get().contracts.map((c) =>
-            c.id === contract.id ? { ...c, paidAmount } : c
-          ),
+          description: input.notes || `پرداخت قرارداد ${contract.number}`,
+          cashAccountLabel: 'صندوق اصلی',
+          paymentLines: [
+            {
+              method: (input.method as 'cash' | 'bank' | 'exchange') || 'cash',
+              accountLabel: 'صندوق اصلی',
+              currency: 'USD',
+              amount,
+            },
+          ],
+          allocations: [
+            {
+              contractId: contract.id,
+              contractNumber: contract.number,
+              amount,
+              isOnAccount: false,
+            },
+          ],
+          sourceModule: 'contracts',
+          idempotencyKey: `cp:${contract.id}:${input.dateIso}:${amount}:${input.notes || ''}`,
         });
-        return payment;
+        if (!txn) return null;
+        return (
+          get().contractPayments.find((p) => p.transactionId === txn.id) || {
+            id: 0,
+            contractId: contract.id,
+            contractNumber: contract.number,
+            dateIso: input.dateIso,
+            amount,
+            percent: percent || (value > 0 ? Math.round((amount / value) * 1000) / 10 : undefined),
+            method: input.method || '',
+            notes: input.notes || '',
+            company: contract.company,
+            transactionId: txn.id,
+          }
+        );
       },
       removeContractPayment: (id) => {
         const target = get().contractPayments.find((p) => p.id === id);
@@ -456,7 +733,278 @@ export const useOpsStore = create<OpsState>()(
           ),
         });
       },
+
+      addWagon: (input) => {
+        const number = String(input.wagonNumber || '').trim();
+        if (!number) return null;
+        const dup = get().wagons.some(
+          (w) => w.wagonNumber.toLowerCase() === number.toLowerCase()
+        );
+        if (dup) return null;
+        if (input.partyId) {
+          const partyRaw = (get().lists.parties ?? []).find(
+            (p) => Number(p.id) === input.partyId
+          );
+          if (partyRaw) {
+            const contract = get().contracts.find(
+              (c) => c.id === Number(partyRaw.contractId)
+            );
+            if (contract && !canAddPartyToContract(contract.status)) {
+              /* still allow wagons on existing parties of closed contracts? no new wagons if cancelled */
+              const st = (contract.status || '').toLowerCase();
+              if (st === 'cancelled' || st === 'completed') return null;
+            }
+          }
+        }
+        const base = emptyWagon({
+          ...input,
+          wagonNumber: number,
+          status: normalizeWagonStatus(input.status),
+        });
+        const row: WagonEntity = { ...base, id: nextId(get().wagons) };
+        set({ wagons: [row, ...get().wagons] });
+        if (row.partyId) get().syncPartyStatusFromWagons(row.partyId);
+        return row;
+      },
+
+      updateWagon: (id, patch) => {
+        set({
+          wagons: get().wagons.map((w) => {
+            if (w.id !== id) return w;
+            const next = { ...w, ...patch, updatedAt: todayIso() };
+            return applyEtaDelay(next);
+          }),
+        });
+        const w = get().wagons.find((x) => x.id === id);
+        if (w?.partyId) get().syncPartyStatusFromWagons(w.partyId);
+      },
+
+      removeWagon: (id) => {
+        const w = get().wagons.find((x) => x.id === id);
+        set({ wagons: get().wagons.filter((x) => x.id !== id) });
+        if (w?.partyId) get().syncPartyStatusFromWagons(w.partyId);
+      },
+
+      setWagonStatus: (id, status, note, at) => {
+        const when = at || todayIso();
+        const current = get().wagons.find((w) => w.id === id);
+        if (!current) return;
+        assertWagonTransition(current.status, status);
+        set({
+          wagons: get().wagons.map((w) => {
+            if (w.id !== id) return w;
+            return appendWagonTimeline(w, status, when, note);
+          }),
+        });
+        const w = get().wagons.find((x) => x.id === id);
+        if (w?.partyId) get().syncPartyStatusFromWagons(w.partyId);
+      },
+
+      unloadWagon: (input) => {
+        const wagon = get().wagons.find((w) => w.id === input.wagonId);
+        const wh = get().warehouseEntities.find((w) => w.id === input.warehouseId);
+        if (!wagon || !wh || input.unloadedWeight <= 0) return null;
+
+        // P0: hard block double unload (status + prior unload marker)
+        if (isWagonAlreadyUnloaded(wagon.status) || Number(wagon.unloadedWeight) > 0) {
+          throw new Error(
+            'واگن قبلاً تخلیه شده است؛ تخلیه مجدد ممنوع است مگر پس از Reverse تراکنش.'
+          );
+        }
+        const unloadGate = canStartUnload(wagon.status);
+        if (!unloadGate.ok) throw new Error(unloadGate.error);
+
+        const capacity = Number(wh.capacity) || 0;
+        if (capacity > 0) {
+          const current = get()
+            .stockLots.filter((l) => l.warehouseId === wh.id && l.status === 'active')
+            .reduce((s, l) => s + Number(l.qty), 0);
+          const next = current + Number(input.unloadedWeight);
+          if (next > capacity + 0.0005) {
+            throw new Error(
+              `ظرفیت انبار پر است: ظرفیت ${capacity}، موجودی ${current}، ورود ${input.unloadedWeight}`
+            );
+          }
+        }
+
+        const origin = Number(wagon.originWeight) || 0;
+        const unloadedWeight = Number(input.unloadedWeight) || 0;
+        const wasteWeight = Number(input.wasteWeight) || 0;
+        const shortage = Math.max(0, origin - unloadedWeight);
+        const pct = shortagePct(origin, unloadedWeight);
+
+        const contract = get().contracts.find((c) => c.id === wagon.contractId);
+        const unitPrice = Number(contract?.pricePerUnit) || 0;
+
+        let updated = appendWagonTimeline(
+          {
+            ...wagon,
+            unloadedWeight,
+            wasteWeight,
+            unloadedAt: input.date,
+            warehouseId: wh.id,
+            warehouseName: wh.name,
+            notes: input.notes
+              ? `${wagon.notes ? wagon.notes + ' | ' : ''}${input.notes}`
+              : wagon.notes,
+            documents: input.documentRef
+              ? `${wagon.documents ? wagon.documents + ', ' : ''}${input.documentRef}`
+              : wagon.documents,
+          },
+          'unloaded',
+          input.date,
+          `Unloaded ${unloadedWeight}`
+        );
+
+        set({ wagons: get().wagons.map((w) => (w.id === wagon.id ? updated : w)) });
+
+        const lot = get().receiveToWarehouse({
+          warehouseId: wh.id,
+          productCode: wagon.productCode || contract?.productCode || 'GEN',
+          productName: wagon.product || contract?.product || '',
+          unit: wagon.unit || contract?.unit || 'تن',
+          qty: unloadedWeight,
+          unitPrice,
+          landedCostPerUnit: unitPrice,
+          contractId: wagon.contractId,
+          contractNumber: wagon.contractNumber,
+          partyId: wagon.partyId || undefined,
+          partyNumber: wagon.partyNumber,
+          wagonId: wagon.id,
+          wagonNumber: wagon.wagonNumber,
+          supplierName: wagon.supplierName,
+          company: wagon.company,
+          notes: `Unload wagon ${wagon.wagonNumber}`,
+        });
+        if (!lot) return null;
+
+        get().addStorageGoodsMove({
+          warehouseId: wh.id,
+          kind: 'unload',
+          date: input.date,
+          counterparty: wagon.supplierName || wagon.wagonNumber,
+          details: `تخلیه واگن ${wagon.wagonNumber}`,
+          productCode: lot.productCode,
+          productName: lot.productName,
+          unit: lot.unit,
+          qty: unloadedWeight,
+          wagons: 1,
+          shortageQty: shortage,
+          wasteQty: wasteWeight,
+          partyLabel: wagon.partyNumber || '',
+          partyId: wagon.partyId,
+          contractId: wagon.contractId,
+          notes: input.notes || `Wagon ${wagon.wagonNumber}`,
+          company: wagon.company,
+          stockLotId: lot.id,
+        });
+
+        if (wagon.partyId) {
+          const parties = patchPartyRow(get().lists.parties ?? [], wagon.partyId, (raw) =>
+            partyPatchAfterUnload(raw, {
+              qty: unloadedWeight,
+              wagons: 1,
+              shortageQty: shortage,
+              wasteQty: wasteWeight,
+            })
+          );
+          set({ lists: { ...get().lists, parties } });
+          get().syncPartyStatusFromWagons(wagon.partyId);
+        }
+
+        engineCreate(makeEngineDeps(get, set), {
+          type: 'WAGON_UNLOAD',
+          company: wagon.company,
+          date: input.date,
+          amount: unloadedWeight * unitPrice,
+          qty: unloadedWeight,
+          unit: lot.unit,
+          warehouseId: wh.id,
+          warehouseName: wh.name,
+          contractId: wagon.contractId,
+          contractNumber: wagon.contractNumber,
+          partyId: wagon.partyId || undefined,
+          partyNumber: wagon.partyNumber,
+          description: `تخلیه واگن ${wagon.wagonNumber} → لات #${lot.id}`,
+          sourceModule: 'wagons',
+          sourceEntityId: lot.id,
+          idempotencyKey: `unload:${wagon.id}:${input.date}:${unloadedWeight}`,
+          meta: { skipPostings: true, sourceEntityType: 'stock_lot' },
+        });
+
+        updated = get().wagons.find((w) => w.id === wagon.id) || updated;
+        return { wagon: updated, lot, shortage, shortagePct: pct };
+      },
+
+      syncPartyStatusFromWagons: (partyId) => {
+        const wagons = get().wagons.filter((w) => w.partyId === partyId);
+        const lots = get().stockLots.filter((l) => l.partyId === partyId);
+        const stockQty = lots
+          .filter((l) => l.status === 'active')
+          .reduce((s, l) => s + l.qty, 0);
+        const soldQty = lots.reduce((s, l) => s + (Number(l.soldQty) || 0), 0);
+        const partyRaw = (get().lists.parties ?? []).find((p) => Number(p.id) === partyId);
+        const plannedQty = partyRaw
+          ? Number(partyRaw.plannedQty) || Number(partyRaw.qty) || 0
+          : 0;
+        const next = derivePartyStatus({
+          current: partyRaw ? String(partyRaw.status) : undefined,
+          wagonStatuses: wagons.map((w) => normalizeWagonStatus(w.status)),
+          stockQty,
+          soldQty,
+          plannedQty,
+          financialClosed: stockQty <= 0 && soldQty > 0,
+        });
+        const parties = patchPartyRow(get().lists.parties ?? [], partyId, () => ({
+          status: next,
+        }));
+        set({ lists: { ...get().lists, parties } });
+      },
       setCustomers: (customers) => set({ customers }),
+      cacheCustomersFromApi: (rows) =>
+        set(() => ({
+          customers: rows.map(pgCustomerToRecord),
+        })),
+      cacheSuppliersFromApi: (rows) =>
+        set(() => ({
+          suppliers: rows.map(pgSupplierToRecord),
+        })),
+      cacheWarehousesFromApi: (rows, companyKey) =>
+        set((s) => {
+          const mapped = rows.map((r) => pgWarehouseToEntity(r, companyKey));
+          const others = s.warehouseEntities.filter((w) => w.company !== companyKey);
+          return { warehouseEntities: [...mapped, ...others] };
+        }),
+      cacheBanksFromApi: (rows, companyKey) =>
+        set((s) => {
+          const mapped = rows.map((r) => pgBankToOpsRow(r, companyKey));
+          const prev = (s.lists.banks ?? []).filter(
+            (b) => String(b.company) !== companyKey
+          );
+          return { lists: { ...s.lists, banks: [...mapped, ...prev] } };
+        }),
+      cacheExchangeHousesFromApi: (rows) =>
+        set((s) => ({
+          lists: {
+            ...s.lists,
+            exchangeHouses: rows.map(pgExchangeHouseToOpsRow),
+          },
+        })),
+      cacheProductsFromApi: (rows) =>
+        set((s) => ({
+          crud: { ...s.crud, products: rows.map(pgProductToCrudRow) },
+        })),
+      hydrateMasterDataCache: (payload) => {
+        const { companyKey } = payload;
+        if (payload.customers?.length) get().cacheCustomersFromApi(payload.customers);
+        if (payload.suppliers?.length) get().cacheSuppliersFromApi(payload.suppliers);
+        if (payload.products?.length) get().cacheProductsFromApi(payload.products);
+        if (payload.warehouses?.length)
+          get().cacheWarehousesFromApi(payload.warehouses, companyKey);
+        if (payload.banks?.length) get().cacheBanksFromApi(payload.banks, companyKey);
+        if (payload.exchangeHouses?.length)
+          get().cacheExchangeHousesFromApi(payload.exchangeHouses);
+      },
       setSuppliers: (suppliers) => set({ suppliers }),
       setRepresentatives: (representatives) => set({ representatives }),
       getList: (key) => get().lists[key] ?? [],
@@ -581,47 +1129,88 @@ export const useOpsStore = create<OpsState>()(
           exchangeTxns: [...allTxns, txn],
           lists: { ...lists, exchangeHouses: nextHouses, journal: [journal, ...(lists.journal ?? [])] },
         });
+        const bizType =
+          received > 0 && paid > 0
+            ? 'CURRENCY_EXCHANGE'
+            : received > 0
+              ? 'EXCHANGE_RECEIPT'
+              : 'EXCHANGE_PAYMENT';
+        const biz = engineCreate(makeEngineDeps(get, set), {
+          type: bizType,
+          company: input.company,
+          date: input.dateIso,
+          amount: received || paid,
+          currency,
+          exchangeHouseId: input.houseId,
+          description: txn.details || txnKindFallback(input.kind),
+          sourceModule: 'exchange',
+          sourceEntityId: txn.id,
+          idempotencyKey: `ex:${txn.number}:${input.dateIso}`,
+          meta: { skipPostings: true, sourceEntityType: 'exchange_txn' },
+        });
+        if (biz) {
+          set({
+            businessTransactions: get().businessTransactions.map((t) =>
+              t.id === biz.id
+                ? { ...t, journalEntryId: journal.id as number, status: 'posted', postedAt: new Date().toISOString() }
+                : t
+            ),
+            lists: {
+              ...get().lists,
+              journal: (get().lists.journal ?? []).map((r) =>
+                r.id === journal.id
+                  ? { ...r, links: { ...(r.links as object), transactionId: biz.id } }
+                  : r
+              ),
+            },
+          });
+        }
         return txn;
       },
       getCrud: (key) => get().crud[key],
       setCrud: (key, rows) => set({ crud: { ...get().crud, [key]: rows } }),
 
       addPurchaseOrder: (input) => {
+        const purchaseKind = input.purchaseKind ?? 'normal';
+        if (purchaseKind === 'normal') {
+          const dup = wouldDuplicateContractPurchase({
+            purchaseKind,
+            supplierId: input.supplierId,
+            productCode: input.productCode,
+            qty: Number(input.qty) || 0,
+            unitPrice: Number(input.unitPrice) || 0,
+            contracts: get().contracts,
+            existingOrders: get().purchaseOrders,
+          });
+          if (dup) return null;
+        }
         const orders = get().purchaseOrders;
-        const invoices = get().purchaseInvoices;
         const id = nextId(orders);
-        const invoiceId = nextId(invoices);
         const amount = Number(input.qty || 0) * Number(input.unitPrice || 0);
+        const code = `PO-${pad(id)}`;
         const order: PurchaseOrder = {
           ...input,
           id,
-          code: `PO-${pad(id)}`,
+          code,
+          chainRef: code,
+          purchaseKind,
           amount,
           status: input.status ?? 'pending',
         };
-        const invoice: PurchaseInvoice = {
-          id: invoiceId,
-          purchaseOrderId: id,
-          poCode: order.code,
-          code: '',
-          date: order.date,
-          dueDate: order.expectedDate || '',
-          supplier: order.supplier,
-          supplierId: order.supplierId,
-          product: order.product,
-          qty: order.qty,
-          amount,
-          paid: 0,
-          balance: amount,
-          currency: order.currency,
-          company: order.company,
-          status: 'pending',
-          notes: order.notes,
-        };
         set({
           purchaseOrders: [order, ...orders],
-          purchaseInvoices: [invoice, ...invoices],
-          suppliers: recalcSupplier(get().suppliers, [invoice, ...invoices], get().companyPurchases, order.supplierId),
+          suppliers: recalcSupplier(get().suppliers, get().purchaseInvoices, get().companyPurchases, order.supplierId),
+        });
+        get().pushAudit({
+          action: 'create',
+          entityType: 'purchase_order',
+          entityId: id,
+          entityName: code,
+          newValue: JSON.stringify({ qty: order.qty, supplier: order.supplier, purchaseKind }),
+          userName: 'system',
+          userEmail: '',
+          date: todayIso(),
+          company: order.company,
         });
         return order;
       },
@@ -632,22 +1221,15 @@ export const useOpsStore = create<OpsState>()(
         const purchaseOrders = get().purchaseOrders.map((o) =>
           o.id === id ? { ...o, status } : o
         );
-        const purchaseInvoices = get().purchaseInvoices.map((inv) => {
-          if (inv.purchaseOrderId !== id) return inv;
-          if (status === 'cancelled') return { ...inv, status: 'cancelled' as const };
-          if (inv.status === 'cancelled') return inv;
-          if (status === 'approved' && inv.status === 'pending') {
-            return { ...inv, status: 'approved' as const };
-          }
-          if (status === 'completed') return { ...inv, status: 'completed' as const };
-          return inv;
-        });
         const companyPurchases = get().companyPurchases.map((p) => {
           if (p.purchaseOrderId !== id) return p;
           if (status === 'cancelled') return { ...p, status: 'cancelled' as const };
-          if (p.status === 'cancelled') return p;
-          if (status === 'completed') return { ...p, status: 'completed' as const };
           return p;
+        });
+        const purchaseInvoices = get().purchaseInvoices.map((inv) => {
+          if (inv.purchaseOrderId !== id) return inv;
+          if (status === 'cancelled') return { ...inv, status: 'cancelled' as const };
+          return inv;
         });
         set({
           purchaseOrders,
@@ -660,34 +1242,89 @@ export const useOpsStore = create<OpsState>()(
             order.supplierId
           ),
         });
+        get().pushAudit({
+          action: 'status_change',
+          entityType: 'purchase_order',
+          entityId: id,
+          entityName: order.code,
+          oldValue: order.status,
+          newValue: status,
+          userName: 'system',
+          userEmail: '',
+          date: todayIso(),
+          company: order.company,
+        });
       },
 
       createCompanyPurchaseFromOrder: (input) => {
         const order = get().purchaseOrders.find((o) => o.id === input.purchaseOrderId);
         if (!order || order.status === 'cancelled') return null;
-        if (get().companyPurchases.some((p) => p.purchaseOrderId === order.id && p.status !== 'cancelled')) {
-          return null;
-        }
-        const invoice = get().purchaseInvoices.find((i) => i.purchaseOrderId === order.id);
+        if (order.status === 'pending') return null;
+        // Partial goods receipts allowed — only block exact full duplicate of same qty+date notes optional
+        const rawReceived = input.receivedQty ?? input.qty ?? order.qty;
+        const receivedQty = Number(rawReceived);
+        if (receivedQty <= 0) return null;
+        const priorReceived = get()
+          .companyPurchases.filter((p) => p.purchaseOrderId === order.id && p.status !== 'cancelled')
+          .reduce((s, p) => {
+            const q = p.receivedQty ?? p.qty ?? 0;
+            return s + Number(q);
+          }, 0);
+        if (priorReceived + receivedQty > order.qty + 0.0001) return null;
+
         const id = nextId(get().companyPurchases);
-        const qty = Number(input.qty || order.qty);
-        const amount = qty * order.unitPrice;
+        const amount = receivedQty * order.unitPrice;
         const freight = Number(input.freight || 0);
         const otherCosts = Number(input.otherCosts || 0);
         const paid = Number(input.paid || 0);
         const total = amount + freight + otherCosts;
+        let warehouseId = input.warehouseId;
+        let warehouseName = input.location;
+        let stockLotId: number | undefined;
+        const createStock = input.createStock !== false;
+
+        if (createStock) {
+          const wh =
+            (warehouseId
+              ? get().warehouseEntities.find((w) => w.id === warehouseId)
+              : get().warehouseEntities.find((w) => w.company === order.company)) ||
+            get().warehouseEntities[0];
+          if (wh) {
+            warehouseId = wh.id;
+            warehouseName = wh.name;
+            const lot = get().receiveToWarehouse({
+              warehouseId: wh.id,
+              productCode: order.productCode,
+              productName: order.product,
+              unit: order.unit,
+              qty: receivedQty,
+              unitPrice: order.unitPrice,
+              landedCostPerUnit: order.unitPrice + (freight + otherCosts) / Math.max(receivedQty, 0.0001),
+              contractId: order.contractId || 0,
+              contractNumber: order.contractNumber || input.contract || '',
+              supplierName: order.supplier,
+              company: order.company,
+              notes: `Goods receipt GR for ${order.code}`,
+            });
+            stockLotId = lot?.id;
+          }
+        }
+
         const row: CompanyPurchase = {
           id,
           purchaseOrderId: order.id,
-          invoiceId: invoice?.id ?? 0,
+          invoiceId: 0,
           poCode: order.code,
-          number: `CP-${pad(id)}`,
+          chainRef: order.chainRef || order.code,
+          number: `GR-${pad(id)}`,
           date: input.date || order.date,
           seller: order.supplier,
           supplierId: order.supplierId,
           product: order.product,
           productCode: order.productCode,
-          qty,
+          qty: receivedQty,
+          receivedQty,
+          rejectedQty: Number(input.rejectedQty) || 0,
           unit: order.unit,
           rate: order.unitPrice,
           amount,
@@ -696,42 +1333,162 @@ export const useOpsStore = create<OpsState>()(
           otherCosts,
           paid,
           balance: Math.max(0, total - paid),
-          location: input.location,
-          contract: input.contract,
+          location: warehouseName || input.location,
+          warehouseId,
+          warehouseName,
+          stockLotId,
+          contract: input.contract || order.contractNumber || '',
           company: order.company,
-          status: order.status === 'pending' ? 'approved' : order.status,
+          status: 'approved',
           notes: input.notes,
+          isGoodsReceipt: true,
         };
-        const purchaseOrders = get().purchaseOrders.map((o) =>
-          o.id === order.id && o.status === 'pending' ? { ...o, status: 'approved' as const } : o
-        );
-        const purchaseInvoices = get().purchaseInvoices.map((inv) => {
-          if (inv.purchaseOrderId !== order.id) return inv;
-          const nextPaid = paid || inv.paid;
-          const nextAmount = total || inv.amount;
-          return {
-            ...inv,
-            companyPurchaseId: id,
-            amount: nextAmount,
-            qty,
-            paid: nextPaid,
-            balance: Math.max(0, nextAmount - nextPaid),
-            status: inv.status === 'pending' ? ('approved' as const) : inv.status,
-          };
-        });
         const companyPurchases = [row, ...get().companyPurchases];
         set({
-          purchaseOrders,
-          purchaseInvoices,
           companyPurchases,
           suppliers: recalcSupplier(
             get().suppliers,
-            purchaseInvoices,
+            get().purchaseInvoices,
             companyPurchases,
             order.supplierId
           ),
         });
+        engineCreate(makeEngineDeps(get, set), {
+          type: 'GOODS_RECEIPT',
+          company: order.company,
+          date: row.date,
+          amount: total,
+          qty: receivedQty,
+          unit: order.unit,
+          supplierId: order.supplierId,
+          supplierName: order.supplier,
+          warehouseId,
+          warehouseName,
+          description: `Goods receipt ${row.number} / ${row.chainRef}`,
+          sourceModule: 'purchases',
+          sourceEntityId: id,
+          idempotencyKey: `gr:${row.number}`,
+          meta: { skipPostings: !stockLotId },
+        });
         return row;
+      },
+
+      createSupplierInvoice: (input) => {
+        if (!input.supplierId || !(Number(input.amount) > 0)) return null;
+        const id = nextId(get().purchaseInvoices);
+        const code = input.code || `SINV-${pad(id)}`;
+        const amount = Number(input.amount);
+        const invoice: PurchaseInvoice = {
+          id,
+          purchaseOrderId: input.purchaseOrderId,
+          companyPurchaseId: input.goodsReceiptId,
+          goodsReceiptId: input.goodsReceiptId,
+          poCode: '',
+          chainRef: input.contractNumber || code,
+          code,
+          date: input.date,
+          dueDate: input.dueDate || '',
+          supplier: input.supplierName,
+          supplierId: input.supplierId,
+          product: input.product || '',
+          qty: Number(input.qty) || 0,
+          amount,
+          paid: 0,
+          balance: amount,
+          currency: input.currency || 'USD',
+          company: input.company,
+          status: 'approved',
+          notes: input.notes || '',
+          contractId: input.contractId,
+          contractNumber: input.contractNumber,
+          partyId: input.partyId,
+          partyNumber: input.partyNumber,
+        };
+        set({
+          purchaseInvoices: [invoice, ...get().purchaseInvoices],
+        });
+        const txn = engineCreate(makeEngineDeps(get, set), {
+          type: input.contractId ? 'SUPPLIER_INVOICE' : 'PURCHASE_INVOICE',
+          company: input.company,
+          date: input.date,
+          amount,
+          qty: invoice.qty,
+          currency: invoice.currency,
+          supplierId: input.supplierId,
+          supplierName: input.supplierName,
+          contractId: input.contractId,
+          contractNumber: input.contractNumber,
+          partyId: input.partyId,
+          description: `Invoice ${code}${input.contractNumber ? ` · ${input.contractNumber}` : ''}`,
+          sourceModule: input.contractId ? 'contracts' : 'purchases',
+          sourceEntityId: id,
+          idempotencyKey: `sinv:${code}:${input.date}:${amount}`,
+        });
+        if (txn) {
+          set({
+            purchaseInvoices: get().purchaseInvoices.map((i) =>
+              i.id === id ? { ...i, transactionId: txn.id } : i
+            ),
+          });
+        }
+        if (input.contractId) {
+          get().recalculateContractFinancialStatus(input.contractId);
+        }
+        return get().purchaseInvoices.find((i) => i.id === id) || invoice;
+      },
+
+      createPurchaseInvoiceFromCompanyPurchase: (companyPurchaseId, opts) => {
+        const cp = get().companyPurchases.find((p) => p.id === companyPurchaseId);
+        if (!cp || cp.status === 'cancelled') return null;
+        const id = nextId(get().purchaseInvoices);
+        const total = cp.amount + cp.freight + cp.otherCosts;
+        const code = opts?.code || `PI-${pad(id)}`;
+        const invoice: PurchaseInvoice = {
+          id,
+          purchaseOrderId: cp.purchaseOrderId,
+          companyPurchaseId: cp.id,
+          goodsReceiptId: cp.id,
+          poCode: cp.poCode,
+          chainRef: cp.chainRef || cp.poCode,
+          code,
+          date: cp.date,
+          dueDate: opts?.dueDate || '',
+          supplier: cp.seller,
+          supplierId: cp.supplierId,
+          product: cp.product,
+          qty: cp.qty,
+          amount: total,
+          paid: cp.paid,
+          balance: Math.max(0, total - cp.paid),
+          currency: cp.currency,
+          company: cp.company,
+          status: 'approved',
+          notes: opts?.notes || cp.notes,
+        };
+        const purchaseInvoices = [invoice, ...get().purchaseInvoices];
+        const companyPurchases = get().companyPurchases.map((p) =>
+          p.id === cp.id ? { ...p, invoiceId: id } : p
+        );
+        set({
+          purchaseInvoices,
+          companyPurchases,
+          suppliers: recalcSupplier(get().suppliers, purchaseInvoices, companyPurchases, cp.supplierId),
+        });
+        engineCreate(makeEngineDeps(get, set), {
+          type: 'PURCHASE_INVOICE',
+          company: invoice.company,
+          date: invoice.date,
+          amount: total,
+          qty: invoice.qty,
+          currency: invoice.currency || 'USD',
+          supplierId: cp.supplierId || undefined,
+          supplierName: cp.seller,
+          description: `Purchase invoice ${code} / ${invoice.chainRef}`,
+          sourceModule: 'purchases',
+          sourceEntityId: id,
+          idempotencyKey: `pi:${code}`,
+        });
+        return invoice;
       },
 
       updatePurchaseInvoice: (id, patch) => {
@@ -802,6 +1559,20 @@ export const useOpsStore = create<OpsState>()(
           wagonRentStays: get().wagonRentStays.filter((e) => e.warehouseId !== id),
         }),
 
+      addPort: (input) => {
+        const row: PortEntity = { ...input, id: nextId(get().ports) };
+        set({ ports: [row, ...get().ports] });
+        return row;
+      },
+      updatePort: (id, patch) =>
+        set({
+          ports: get().ports.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+        }),
+      removePort: (id) =>
+        set({
+          ports: get().ports.filter((p) => p.id !== id),
+        }),
+
       receiveToWarehouse: (input) => {
         const wh = get().warehouseEntities.find((w) => w.id === input.warehouseId);
         if (!wh || input.qty <= 0) return null;
@@ -812,6 +1583,7 @@ export const useOpsStore = create<OpsState>()(
             l.productCode === input.productCode &&
             l.contractId === input.contractId &&
             (l.partyId ?? 0) === (input.partyId ?? 0) &&
+            (l.wagonId ?? 0) === (input.wagonId ?? 0) &&
             Number(l.unitPrice || 0) === unitPrice &&
             (l.status || 'active') === 'active'
         );
@@ -833,12 +1605,16 @@ export const useOpsStore = create<OpsState>()(
           unit: input.unit,
           qty: input.qty,
           qtyOriginal: input.qty,
+          soldQty: 0,
           unitPrice,
+          landedCostPerUnit: input.landedCostPerUnit ?? unitPrice,
           reserved: 0,
           contractId: input.contractId,
           contractNumber: input.contractNumber,
           partyId: input.partyId,
           partyNumber: input.partyNumber,
+          wagonId: input.wagonId,
+          wagonNumber: input.wagonNumber,
           supplierName: input.supplierName,
           company: input.company,
           receivedDate: todayIso(),
@@ -851,12 +1627,17 @@ export const useOpsStore = create<OpsState>()(
 
       sellFromLot: (lotId, qty) => {
         const lot = get().stockLots.find((l) => l.id === lotId);
-        if (!lot || qty <= 0 || qty > lot.qty || (lot.status && lot.status !== 'active')) return false;
+        if (!lot || qty <= 0 || (lot.status && lot.status !== 'active')) return false;
+        const available = lotAvailable(lot.qty, lot.reserved);
+        if (!canSellQty(available, qty)) return false;
+        // Immediate physical sale (legacy path) — prefer reserve + deliver
         const nextQty = lot.qty - qty;
+        const soldQty = (Number(lot.soldQty) || 0) + qty;
         let stockLots = get().stockLots.map((l) => {
           if (l.id !== lotId) return l;
-          if (nextQty <= 0) return { ...l, qty: 0, status: 'depleted' as const };
-          return { ...l, qty: nextQty };
+          if (nextQty <= 0)
+            return { ...l, qty: 0, soldQty, reserved: 0, status: 'depleted' as const };
+          return { ...l, qty: nextQty, soldQty };
         });
         if (nextQty <= 0) {
           stockLots = stockLots.filter((l) => l.id !== lotId || l.qty > 0);
@@ -869,17 +1650,528 @@ export const useOpsStore = create<OpsState>()(
           parties = afterLotDepleted(parties, stockLots, lot.partyId);
         }
         set({ stockLots, lists: { ...get().lists, parties } });
+        if (lot.partyId) get().syncPartyStatusFromWagons(lot.partyId);
+        return true;
+      },
+
+      addSaleOrder: (input) => {
+        if (!input.customerId || input.qty <= 0) return null;
+        const lot = input.stockLotId
+          ? get().stockLots.find((l) => l.id === input.stockLotId)
+          : undefined;
+        if (lot) {
+          const avail = lotAvailable(lot.qty, lot.reserved);
+          if (!canSellQty(avail, input.qty)) return null;
+        }
+        const id = nextId(get().saleOrders);
+        const code = input.code || `SO-${pad(id)}`;
+        const amount = input.qty * input.unitPrice;
+        const order: SaleOrder = {
+          ...input,
+          id,
+          code,
+          chainRef: code,
+          amount,
+          deliveredQty: 0,
+          status: input.status ?? 'draft',
+          contractId: input.contractId ?? lot?.contractId,
+          contractNumber: input.contractNumber ?? lot?.contractNumber,
+          partyId: input.partyId ?? lot?.partyId,
+          partyNumber: input.partyNumber ?? lot?.partyNumber,
+          warehouseId: input.warehouseId ?? lot?.warehouseId,
+          warehouseName: input.warehouseName ?? lot?.warehouseName,
+        };
+        set({ saleOrders: [order, ...get().saleOrders] });
+        return order;
+      },
+
+      confirmSaleOrder: (id) => {
+        const order = get().saleOrders.find((o) => o.id === id);
+        if (!order || order.status === 'cancelled' || order.status === 'confirmed') return false;
+        if (!order.stockLotId) {
+          set({
+            saleOrders: get().saleOrders.map((o) =>
+              o.id === id ? { ...o, status: 'confirmed' } : o
+            ),
+          });
+          get().postSalesInvoiceForSale(id);
+          return true;
+        }
+        const lot = get().stockLots.find((l) => l.id === order.stockLotId);
+        if (!lot) return false;
+        const avail = lotAvailable(lot.qty, lot.reserved);
+        if (!canSellQty(avail, order.qty)) return false;
+        const stockLots = get().stockLots.map((l) =>
+          l.id === lot.id ? { ...l, reserved: (Number(l.reserved) || 0) + order.qty } : l
+        );
+        set({
+          stockLots,
+          saleOrders: get().saleOrders.map((o) =>
+            o.id === id ? { ...o, status: 'confirmed' } : o
+          ),
+        });
+        engineCreate(makeEngineDeps(get, set), {
+          type: 'CUSTOMER_SALE',
+          company: order.company,
+          date: order.date || todayIso(),
+          amount: order.amount,
+          qty: order.qty,
+          unit: order.unit,
+          currency: 'USD',
+          customerId: order.customerId,
+          customerName: order.customerName,
+          saleOrderId: order.id,
+          warehouseId: order.warehouseId,
+          warehouseName: order.warehouseName,
+          description: `فروش ${order.code} — رزرو موجودی`,
+          sourceModule: 'sales',
+          sourceEntityId: order.id,
+          idempotencyKey: `sale-confirm:${order.code}`,
+          meta: { skipPostings: true },
+        });
+        get().pushAudit({
+          action: 'approve',
+          entityType: 'sale_order',
+          entityId: id,
+          entityName: order.code,
+          newValue: `reserved ${order.qty}`,
+          userName: 'system',
+          userEmail: '',
+          date: todayIso(),
+          company: order.company,
+        });
+        get().postSalesInvoiceForSale(id);
+        return true;
+      },
+
+      postSalesInvoiceForSale: (saleOrderId) => {
+        const order = get().saleOrders.find((o) => o.id === saleOrderId);
+        if (!order || order.status === 'cancelled' || order.status === 'draft') return null;
+        if (get().salesInvoices.some((i) => i.saleOrderId === saleOrderId && i.status !== 'cancelled')) {
+          return get().salesInvoices.find((i) => i.saleOrderId === saleOrderId) || null;
+        }
+        const id = nextId(get().salesInvoices);
+        const code = `SINV-${String(id).padStart(4, '0')}`;
+        const due = new Date(`${order.date}T12:00:00`);
+        due.setDate(due.getDate() + 30);
+        const inv: SalesInvoice = {
+          id,
+          code,
+          date: order.date,
+          dueDate: due.toISOString().slice(0, 10),
+          customerId: order.customerId,
+          customerName: order.customerName,
+          saleOrderId: order.id,
+          saleCode: order.code,
+          amount: order.amount,
+          paidAmount: Number(order.paidAmount) || 0,
+          currency: order.currency || 'USD',
+          company: order.company,
+          status: 'posted',
+          notes: order.notes || '',
+          chainRef: order.chainRef || order.code,
+        };
+        set({ salesInvoices: [inv, ...get().salesInvoices] });
+        get().pushAudit({
+          action: 'approve',
+          entityType: 'sales_invoice',
+          entityId: id,
+          entityName: code,
+          newValue: String(inv.amount),
+          userName: 'system',
+          userEmail: '',
+          date: todayIso(),
+          company: order.company,
+        });
+        return inv;
+      },
+
+      cancelSaleOrder: (id) => {
+        const order = get().saleOrders.find((o) => o.id === id);
+        if (!order || order.status === 'cancelled') return false;
+        if ((Number(order.deliveredQty) || 0) > 0) return false;
+        let stockLots = get().stockLots;
+        if (order.stockLotId && (order.status === 'confirmed' || order.status === 'partially_delivered')) {
+          stockLots = stockLots.map((l) =>
+            l.id === order.stockLotId
+              ? { ...l, reserved: Math.max(0, (Number(l.reserved) || 0) - saleRemaining(order)) }
+              : l
+          );
+        }
+        set({
+          stockLots,
+          saleOrders: get().saleOrders.map((o) =>
+            o.id === id ? { ...o, status: 'cancelled' } : o
+          ),
+        });
+        return true;
+      },
+
+      addSaleDelivery: (input) => {
+        const order = get().saleOrders.find((o) => o.id === input.saleOrderId);
+        if (!order || order.status === 'cancelled' || order.status === 'draft') return null;
+        const rem = saleRemaining(order);
+        if (!canDeliverQty(rem, input.qty)) return null;
+        if (order.stockLotId) {
+          const lot = get().stockLots.find((l) => l.id === order.stockLotId);
+          if (!lot) return null;
+          if ((Number(lot.reserved) || 0) < input.qty - 0.0001) return null;
+          if (lot.qty < input.qty - 0.0001) return null;
+          const nextQty = lot.qty - input.qty;
+          const nextReserved = Math.max(0, (Number(lot.reserved) || 0) - input.qty);
+          const soldQty = (Number(lot.soldQty) || 0) + input.qty;
+          let stockLots = get().stockLots.map((l) => {
+            if (l.id !== lot.id) return l;
+            if (nextQty <= 0)
+              return { ...l, qty: 0, reserved: 0, soldQty, status: 'depleted' as const };
+            return { ...l, qty: nextQty, reserved: nextReserved, soldQty };
+          });
+          let parties = get().lists.parties ?? [];
+          if (lot.partyId) {
+            parties = patchPartyRow(parties, lot.partyId, (raw) =>
+              partyPatchAfterLoad(raw, input.qty)
+            );
+            parties = afterLotDepleted(parties, stockLots, lot.partyId);
+          }
+          set({ stockLots, lists: { ...get().lists, parties } });
+          if (lot.partyId) get().syncPartyStatusFromWagons(lot.partyId);
+        }
+
+        const id = nextId(get().saleDeliveries);
+        const delivery: SaleDelivery = {
+          id,
+          code: `DL-${pad(id)}`,
+          saleOrderId: order.id,
+          saleCode: order.code,
+          chainRef: order.chainRef || order.code,
+          date: input.date || todayIso(),
+          qty: input.qty,
+          customerId: order.customerId,
+          customerName: order.customerName,
+          productCode: order.productCode,
+          productName: order.productName,
+          unit: order.unit,
+          stockLotId: order.stockLotId,
+          warehouseId: order.warehouseId,
+          warehouseName: order.warehouseName,
+          vehicle: input.vehicle,
+          company: order.company,
+          status: 'delivered',
+          notes: input.notes || '',
+        };
+        const deliveredQty = (Number(order.deliveredQty) || 0) + input.qty;
+        const saleOrders = get().saleOrders.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                deliveredQty,
+                status: deriveSaleStatus({ ...o, deliveredQty, status: 'confirmed' }),
+              }
+            : o
+        );
+
+        // customer goods + ledger on first delivery / proportional
+        const customer = get().customers.find((c) => c.id === order.customerId);
+        if (customer) {
+          const amount = input.qty * order.unitPrice;
+          const lot: CustomerGoodsLot = {
+            id: nextId(get().customerGoodsLots),
+            customerId: customer.id,
+            customerName: customer.name,
+            productCode: order.productCode,
+            productName: order.productName,
+            unit: order.unit,
+            qtyOriginal: input.qty,
+            qtyRemaining: input.qty,
+            unitPrice: order.unitPrice,
+            date: delivery.date,
+            company: order.company,
+            notes: input.notes || '',
+            warehouse: order.warehouseName,
+            contractId: order.contractId,
+            contractNumber: order.contractNumber,
+            partyId: order.partyId,
+            partyNumber: order.partyNumber,
+            stockLotId: order.stockLotId,
+          };
+          const lists = get().lists;
+          const journal = makeJournalRow(lists, {
+            dateIso: delivery.date,
+            giver: 'Company',
+            receiver: customer.name,
+            details: `Delivery ${delivery.code} for sale ${order.code}`,
+            amount,
+            qty: input.qty,
+            unit: order.unit,
+            opType: 'بارگیری فروش',
+            company: order.company,
+            links: { saleOrderId: order.id, saleDeliveryId: id },
+          });
+          set({
+            saleDeliveries: [delivery, ...get().saleDeliveries],
+            saleOrders,
+            customerGoodsLots: [lot, ...get().customerGoodsLots],
+            customers: patchCustomerBalances(
+              get().customers,
+              customer.id,
+              order.company,
+              order.productCode,
+              input.qty,
+              -amount,
+              delivery.date
+            ),
+            customerLedgers: appendCustomerLedger(get().customerLedgers, customer.id, {
+              dateJalali: jalaliFromIso(delivery.date),
+              dateGregorian: delivery.date,
+              party: customer.name,
+              details: `تحویل ${input.qty} ${order.unit} ${order.productName} — ${order.code}`,
+              product: order.productName,
+              qty: input.qty,
+              unitPrice: order.unitPrice,
+              loading: input.qty,
+              totalPrice: amount,
+              receipt: 0,
+              warehouse: order.warehouseName || '',
+              notes: input.notes || '',
+              company: order.company,
+              txnType: 'purchase',
+              goodsDelta: input.qty,
+              cashDelta: -amount,
+              contractId: order.contractId,
+              contractNumber: order.contractNumber,
+              partyId: order.partyId,
+              partyNumber: order.partyNumber,
+              stockLotId: order.stockLotId,
+            }),
+            lists: { ...lists, journal: [journal, ...(lists.journal ?? [])] },
+          });
+          const txn = engineCreate(makeEngineDeps(get, set), {
+            type: 'CUSTOMER_DELIVERY',
+            company: order.company,
+            date: delivery.date,
+            amount,
+            qty: input.qty,
+            unit: order.unit,
+            currency: 'USD',
+            customerId: customer.id,
+            customerName: customer.name,
+            warehouseId: order.warehouseId,
+            warehouseName: order.warehouseName,
+            saleOrderId: order.id,
+            description: `تحویل ${delivery.code}`,
+            sourceModule: 'sales',
+            sourceEntityId: id,
+            idempotencyKey: `del:${delivery.code}`,
+            meta: { skipPostings: true },
+          });
+          if (txn) {
+            const jid = journal.id as number;
+            set({
+              businessTransactions: get().businessTransactions.map((t) =>
+                t.id === txn.id
+                  ? { ...t, journalEntryId: jid, sourceEntityType: 'sale_delivery', sourceEntityId: id, status: 'posted', postedAt: new Date().toISOString() }
+                  : t
+              ),
+              lists: {
+                ...get().lists,
+                journal: (get().lists.journal ?? []).map((r) =>
+                  r.id === jid
+                    ? { ...r, links: { ...(r.links as object), transactionId: txn.id } }
+                    : r
+                ),
+              },
+              customerLedgers: {
+                ...get().customerLedgers,
+                [customer.id]: (get().customerLedgers[customer.id] ?? []).map((r, idx, arr) =>
+                  idx === arr.length - 1
+                    ? { ...r, transactionId: txn.id, transactionNumber: txn.transactionNumber }
+                    : r
+                ),
+              },
+            });
+          }
+        } else {
+          set({
+            saleDeliveries: [delivery, ...get().saleDeliveries],
+            saleOrders,
+          });
+        }
+        return delivery;
+      },
+
+      addWarehouseTransfer: (input) => {
+        if (!input.sourceWarehouseId || !input.destWarehouseId || input.qty <= 0) return null;
+        if (input.sourceWarehouseId === input.destWarehouseId) return null;
+        if (input.stockLotId) {
+          const lot = get().stockLots.find((l) => l.id === input.stockLotId);
+          if (!lot) return null;
+          if (!canSellQty(lotAvailable(lot.qty, lot.reserved), input.qty)) return null;
+        }
+        const id = nextId(get().warehouseTransfers);
+        const row: WarehouseTransfer = {
+          ...input,
+          id,
+          code: `WT-${pad(id)}`,
+          status: input.status ?? 'draft',
+        };
+        set({ warehouseTransfers: [row, ...get().warehouseTransfers] });
+        return row;
+      },
+
+      setWarehouseTransferStatus: (id, status, by) => {
+        const t = get().warehouseTransfers.find((x) => x.id === id);
+        if (!t || t.status === 'cancelled' || t.status === 'received') return false;
+        const order: TransferStatus[] = ['draft', 'dispatched', 'in_transit', 'received'];
+        const cur = order.indexOf(t.status);
+        const next = order.indexOf(status);
+        if (status !== 'cancelled' && (next < 0 || next < cur)) return false;
+
+        let stockLots = get().stockLots;
+        if (status === 'dispatched' && t.status === 'draft' && t.stockLotId) {
+          const lot = stockLots.find((l) => l.id === t.stockLotId);
+          if (!lot || !canSellQty(lotAvailable(lot.qty, lot.reserved), t.qty)) return false;
+          stockLots = stockLots.map((l) =>
+            l.id === t.stockLotId
+              ? { ...l, reserved: (Number(l.reserved) || 0) + t.qty }
+              : l
+          );
+        }
+        if (status === 'received') {
+          if (t.stockLotId) {
+            const lot = stockLots.find((l) => l.id === t.stockLotId);
+            if (!lot) return false;
+            const nextQty = lot.qty - t.qty;
+            const nextReserved = Math.max(0, (Number(lot.reserved) || 0) - t.qty);
+            stockLots = stockLots.map((l) => {
+              if (l.id !== lot.id) return l;
+              if (nextQty <= 0)
+                return { ...l, qty: 0, reserved: 0, status: 'depleted' as const };
+              return { ...l, qty: nextQty, reserved: nextReserved };
+            });
+            const dest = get().warehouseEntities.find((w) => w.id === t.destWarehouseId);
+            const newLot: StockLot = {
+              id: nextId(stockLots),
+              warehouseId: t.destWarehouseId,
+              warehouseName: dest?.name || t.destWarehouseName,
+              productCode: t.productCode,
+              productName: t.productName,
+              unit: t.unit,
+              qty: t.qty,
+              qtyOriginal: t.qty,
+              soldQty: 0,
+              unitPrice: lot.unitPrice,
+              landedCostPerUnit: lot.landedCostPerUnit,
+              reserved: 0,
+              contractId: lot.contractId,
+              contractNumber: lot.contractNumber,
+              partyId: lot.partyId,
+              partyNumber: lot.partyNumber,
+              wagonId: lot.wagonId,
+              wagonNumber: lot.wagonNumber,
+              supplierName: lot.supplierName,
+              company: t.company,
+              receivedDate: todayIso(),
+              status: 'active',
+              notes: `Transfer ${t.code} from ${t.sourceWarehouseName}`,
+            };
+            stockLots = [newLot, ...stockLots];
+          }
+        }
+
+        const warehouseTransfers = get().warehouseTransfers.map((x) =>
+          x.id === id
+            ? {
+                ...x,
+                status,
+                dispatchedBy: status === 'dispatched' ? by || x.dispatchedBy : x.dispatchedBy,
+                receivedBy: status === 'received' ? by || x.receivedBy : x.receivedBy,
+                dispatchedAt:
+                  status === 'dispatched' ? todayIso() : x.dispatchedAt,
+                receivedAt: status === 'received' ? todayIso() : x.receivedAt,
+              }
+            : x
+        );
+        set({ warehouseTransfers, stockLots });
+        get().pushAudit({
+          action: 'transfer',
+          entityType: 'warehouse_transfer',
+          entityId: id,
+          entityName: t.code,
+          oldValue: t.status,
+          newValue: status,
+          userName: by || 'system',
+          userEmail: '',
+          date: todayIso(),
+          company: t.company,
+        });
+        return true;
+      },
+
+      addAttachment: (input) => {
+        const row: AttachmentRecord = { ...input, id: nextId(get().attachments) };
+        set({ attachments: [row, ...get().attachments] });
+        return row;
+      },
+
+      pushAudit: (input) => {
+        const row: AuditEntry = { ...input, id: nextId(get().auditLog) };
+        set({ auditLog: [row, ...get().auditLog].slice(0, 2000) });
+      },
+
+      requestApproval: (input) => {
+        const row: ApprovalRequest = {
+          ...input,
+          id: nextId(get().approvals),
+          status: 'pending_approval',
+          requestedAt: input.requestedAt || todayIso(),
+        };
+        set({ approvals: [row, ...get().approvals] });
+        return row;
+      },
+
+      decideApproval: (id, decision, by) => {
+        const req = get().approvals.find((a) => a.id === id);
+        if (!req || req.status !== 'pending_approval') return false;
+        set({
+          approvals: get().approvals.map((a) =>
+            a.id === id
+              ? { ...a, status: decision, decidedBy: by, decidedAt: todayIso() }
+              : a
+          ),
+        });
+        get().pushAudit({
+          action: decision === 'approved' ? 'approve' : 'cancel',
+          entityType: req.entityType,
+          entityId: req.entityId,
+          entityName: req.entityName,
+          newValue: decision,
+          userName: by,
+          userEmail: '',
+          date: todayIso(),
+          company: req.company,
+        });
         return true;
       },
 
       sellToCustomer: (input) => {
         const customer = get().customers.find((c) => c.id === input.customerId);
         if (!customer || input.qty <= 0 || input.unitPrice < 0) return null;
+        const stockLot = input.stockLotId
+          ? get().stockLots.find((l) => l.id === input.stockLotId)
+          : undefined;
         if (input.stockLotId) {
           const ok = get().sellFromLot(input.stockLotId, input.qty);
           if (!ok) return null;
         }
         const amount = input.qty * input.unitPrice;
+        const provenance = {
+          contractId: stockLot?.contractId,
+          contractNumber: stockLot?.contractNumber,
+          partyId: stockLot?.partyId,
+          partyNumber: stockLot?.partyNumber,
+          stockLotId: stockLot?.id,
+          wagonNumber: stockLot?.wagonNumber,
+        };
         const lot: CustomerGoodsLot = {
           id: nextId(get().customerGoodsLots),
           customerId: customer.id,
@@ -894,10 +2186,17 @@ export const useOpsStore = create<OpsState>()(
           company: input.company,
           notes: input.notes || '',
           warehouse: input.warehouse,
+          ...provenance,
         };
+        const originBits = [
+          provenance.contractNumber ? `قرارداد ${provenance.contractNumber}` : '',
+          provenance.partyNumber ? `پارتی ${provenance.partyNumber}` : '',
+          provenance.wagonNumber ? `واگن ${provenance.wagonNumber}` : '',
+        ].filter(Boolean);
         const details =
           input.details ||
-          `فروش ${input.qty} ${input.unit} ${input.productName} فی ${input.unitPrice} دالر`;
+          `فروش ${input.qty} ${input.unit} ${input.productName} فی ${input.unitPrice} دالر` +
+            (originBits.length ? ` — از ${originBits.join(' / ')}` : '');
         set({
           customerGoodsLots: [lot, ...get().customerGoodsLots],
           customers: patchCustomerBalances(
@@ -926,6 +2225,7 @@ export const useOpsStore = create<OpsState>()(
             txnType: 'purchase',
             goodsDelta: input.qty,
             cashDelta: -amount,
+            ...provenance,
           }),
         });
         return lot;
@@ -1060,42 +2360,27 @@ export const useOpsStore = create<OpsState>()(
         const customer = get().customers.find((c) => c.id === input.customerId);
         const amount = Number(input.amount);
         if (!customer || amount <= 0) return false;
-        const cashDelta = input.txnType === 'receipt' ? amount : -amount;
         const details =
           input.details ||
           (input.txnType === 'receipt'
             ? `رسید نقدی ${amount} از ${customer.name}`
             : `پرداخت ${amount} به ${customer.name}`);
-        set({
-          customers: patchCustomerBalances(
-            get().customers,
-            customer.id,
-            input.company,
-            '',
-            0,
-            cashDelta,
-            input.date
-          ),
-          customerLedgers: appendCustomerLedger(get().customerLedgers, customer.id, {
-            dateJalali: jalaliFromIso(input.date),
-            dateGregorian: input.date,
-            party: customer.name,
-            details,
-            product: '',
-            qty: 0,
-            unitPrice: 0,
-            loading: 0,
-            totalPrice: input.txnType === 'payment' ? amount : 0,
-            receipt: input.txnType === 'receipt' ? amount : 0,
-            warehouse: '',
-            notes: input.notes || '',
-            company: input.company,
-            txnType: input.txnType,
-            goodsDelta: 0,
-            cashDelta,
-          }),
+        const txn = engineCreate(makeEngineDeps(get, set), {
+          type: input.txnType === 'receipt' ? 'CUSTOMER_RECEIPT' : 'CUSTOMER_PAYMENT',
+          company: input.company,
+          date: input.date,
+          amount,
+          currency: 'USD',
+          customerId: customer.id,
+          customerName: customer.name,
+          description: details,
+          cashAccountLabel: 'صندوق اصلی',
+          sourceModule: 'customers',
+          idempotencyKey:
+            input.notes ||
+            `cust-cash:${customer.id}:${input.txnType}:${input.date}:${amount}:${details}`,
         });
-        return true;
+        return Boolean(txn);
       },
 
       addExpenseAccount: (input) => {
@@ -1137,6 +2422,44 @@ export const useOpsStore = create<OpsState>()(
           expenseEntries: [row, ...get().expenseEntries],
           lists: { ...lists, journal: [journal, ...(lists.journal ?? [])] },
         });
+        const amt = Number(input.taken || 0) || Number(input.given || 0);
+        const txn = engineCreate(makeEngineDeps(get, set), {
+          type: 'EXPENSE',
+          company: input.company,
+          date: input.date,
+          amount: amt,
+          currency: 'USD',
+          contractId: input.contractId,
+          partyId: input.partyId,
+          description: input.details || input.expenseType,
+          sourceModule: 'expenses',
+          sourceEntityId: row.id,
+          idempotencyKey: `exp:${row.id}:${input.date}:${amt}`,
+          meta: { skipPostings: true },
+        });
+        if (txn) {
+          set({
+            businessTransactions: get().businessTransactions.map((t) =>
+              t.id === txn.id
+                ? {
+                    ...t,
+                    journalEntryId: journal.id as number,
+                    sourceEntityType: 'expense',
+                    status: 'posted',
+                    postedAt: new Date().toISOString(),
+                  }
+                : t
+            ),
+            lists: {
+              ...get().lists,
+              journal: (get().lists.journal ?? []).map((r) =>
+                r.id === journal.id
+                  ? { ...r, links: { ...(r.links as object), transactionId: txn.id } }
+                  : r
+              ),
+            },
+          });
+        }
         return row;
       },
 
@@ -1270,25 +2593,59 @@ export const useOpsStore = create<OpsState>()(
       },
     }),
     {
-      name: 'erp-ops-v2',
+      name: 'erp-ops-v3',
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<OpsState>;
         return {
           ...current,
           ...p,
-          purchaseOrders: p.purchaseOrders ?? [],
-          purchaseInvoices: p.purchaseInvoices ?? [],
-          companyPurchases: p.companyPurchases ?? [],
+          purchaseOrders: (p.purchaseOrders ?? []).map((o) => ({
+            ...o,
+            chainRef: o.chainRef || o.code,
+            purchaseKind: o.purchaseKind || 'normal',
+          })),
+          purchaseInvoices: (p.purchaseInvoices ?? []).map((i) => ({
+            ...i,
+            chainRef: i.chainRef || i.poCode,
+          })),
+          companyPurchases: (p.companyPurchases ?? []).map((c) => ({
+            ...c,
+            chainRef: c.chainRef || c.poCode,
+            receivedQty: c.receivedQty ?? c.qty,
+            isGoodsReceipt: c.isGoodsReceipt ?? true,
+          })),
+          saleOrders: p.saleOrders ?? [],
+          saleDeliveries: p.saleDeliveries ?? [],
+          salesInvoices: p.salesInvoices ?? [],
+          warehouseTransfers: p.warehouseTransfers ?? [],
+          attachments: p.attachments ?? [],
+          auditLog: p.auditLog ?? [],
+          approvals: p.approvals ?? [],
           warehouseEntities: (p.warehouseEntities ?? []).map((w) => ({
             ...w,
             capacityUnit: w.capacityUnit || 'تن',
             port: w.port || w.location || '',
+            notes: w.notes || '',
           })),
+          ports: p.ports ?? [],
           stockLots: (p.stockLots ?? []).map((l) => ({
             ...l,
             qtyOriginal: l.qtyOriginal ?? l.qty ?? 0,
+            soldQty: l.soldQty ?? 0,
+            reserved: Number(l.reserved) || 0,
             unitPrice: l.unitPrice ?? 0,
             status: l.status ?? 'active',
+            receivedDate: l.receivedDate || todayIso(),
+            contractId: l.contractId ?? 0,
+            contractNumber: l.contractNumber || '',
+            supplierName: l.supplierName || '',
+            notes: l.notes || '',
+          })),
+          wagons: (p.wagons ?? []).map((w) => ({
+            ...emptyWagon(),
+            ...w,
+            timeline: w.timeline ?? [],
+            status: normalizeWagonStatus(w.status),
           })),
           customerLedgers: p.customerLedgers ?? {},
           customerGoodsLots: p.customerGoodsLots ?? [],
@@ -1300,6 +2657,9 @@ export const useOpsStore = create<OpsState>()(
           wagonRentStays: p.wagonRentStays ?? [],
           exchangeTxns: p.exchangeTxns ?? [],
           contractPayments: p.contractPayments ?? [],
+          businessTransactions: p.businessTransactions ?? [],
+          documentSequences: p.documentSequences ?? {},
+          supplierLedgers: p.supplierLedgers ?? {},
           contracts: (p.contracts ?? []).map((c) => ({
             ...c,
             paidAmount: Number(c.paidAmount || 0),
@@ -1335,7 +2695,7 @@ export function emptyContract(company: CompanyKey = 'arya'): Omit<ContractRecord
     company,
     pricePerUnit: 0,
     paidAmount: 0,
-    status: 'active',
+    status: 'draft',
     wagons: 0,
     notes: '',
   };

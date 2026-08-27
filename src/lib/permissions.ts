@@ -43,16 +43,33 @@ export function canViewProfitLoss(role: string, allowed?: UserRole[]) {
 }
 
 export function isContractOpenForExpenses(status?: string) {
-  const s = (status || 'active').toLowerCase();
-  return s === 'active' || s === 'open';
+  const s = (status || 'active').toLowerCase().replace(/\s+/g, '_');
+  return [
+    'active',
+    'open',
+    'approved',
+    'partially_received',
+    'fully_received',
+    'financially_open',
+    'draft',
+  ].includes(s);
 }
 
 export function isPartyOpenForExpenses(status?: string) {
-  const s = (status || 'active').toLowerCase();
-  return s === 'active' || s === 'open';
+  const s = (status || 'active').toLowerCase().replace(/\s+/g, '_');
+  return ![
+    'completed',
+    'cancelled',
+    'inactive',
+  ].includes(s);
 }
 
 export function isLotOpenForExpenses(status?: string) {
   const s = (status || 'active').toLowerCase();
   return s === 'active' || s === 'open';
 }
+
+export {
+  canAddPartyToContract,
+  isContractOperationallyOpen,
+} from '@/lib/ops-lifecycle';

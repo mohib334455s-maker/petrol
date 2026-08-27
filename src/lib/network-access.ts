@@ -33,9 +33,27 @@ function ipToInt(ip: string): number | null {
   );
 }
 
+/** Bare IPv4 becomes /32 so single machines can be locked. */
+export function normalizeIpOrCidr(entry: string): string {
+  const s = entry.trim();
+  if (!s) return s;
+  if (s.includes('/')) return s;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return `${s}/32`;
+  return s;
+}
+
+export function parseIpList(raw: string): string[] {
+  return raw
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map(normalizeIpOrCidr);
+}
+
 export function ipInCidr(ip: string, cidr: string): boolean {
-  const [range, bitsStr] = cidr.split('/');
-  const bits = Number(bitsStr);
+  const normalized = normalizeIpOrCidr(cidr);
+  const [range, bitsStr] = normalized.split('/');
+  const bits = Number(bitsStr ?? 32);
   const ipInt = ipToInt(ip);
   const rangeInt = ipToInt(range);
   if (ipInt == null || rangeInt == null || Number.isNaN(bits) || bits < 0 || bits > 32) {
@@ -47,7 +65,7 @@ export function ipInCidr(ip: string, cidr: string): boolean {
 
 export function ipAllowed(ip: string, cidrs: string[]): boolean {
   if (!cidrs.length) return true;
-  if (ip === '127.0.0.1' || ip === '::1') return true;
+  if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return true;
   return cidrs.some((cidr) => ipInCidr(ip, cidr));
 }
 
@@ -70,7 +88,9 @@ export function checkNetworkAccess(opts: {
   }
 
   if (policy.companyNetworkOnly) {
-    const cidrs = policy.allowedCidrs?.length ? policy.allowedCidrs : DEFAULT_COMPANY_CIDRS;
+    const cidrs = policy.allowedCidrs?.length
+      ? policy.allowedCidrs.map(normalizeIpOrCidr)
+      : DEFAULT_COMPANY_CIDRS;
     if (!ipAllowed(opts.ip, cidrs)) {
       return { ok: false, reason: 'network' };
     }

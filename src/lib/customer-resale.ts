@@ -15,6 +15,12 @@ export type CustomerGoodsLot = {
   company: CompanyKey;
   notes: string;
   warehouse?: string;
+  contractId?: number;
+  contractNumber?: string;
+  partyId?: number;
+  partyNumber?: string;
+  stockLotId?: number;
+  wagonNumber?: string;
 };
 
 export type GoodsResale = {

@@ -2,7 +2,7 @@
 
 import { use, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, PackagePlus, Pencil } from 'lucide-react';
+import { ArrowRight, PackagePlus, Pencil, TrainFront } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -19,15 +19,23 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { FlowLinks, PURCHASE_FLOW_STEPS } from '@/components/shared/flow-links';
-import { BrandDocumentHeader, CompanyLogo } from '@/components/brand/company-logo';
+import { DetailPageShell } from '@/components/design-system';
+import { MetricStrip, StatusPill, contractStatusTone } from '@/components/ops/ops-ui';
 import { useOpsStore, type OpsRow } from '@/lib/ops-store';
 import { calcSellable, normalizeParty, type PartyStageMetrics } from '@/lib/stock-lots';
-import { formatNumber } from '@/lib/utils';
+import { computePartyMetrics } from '@/lib/contract-metrics';
+import { summarizePartyWagons } from '@/lib/wagons';
+import {
+  partyStatusLabel,
+  wagonStatusLabel,
+} from '@/lib/ops-lifecycle';
+import { formatCurrency, formatNumber } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n/store';
 import { RelatedJournal } from '@/components/journal/related-journal';
 import { todayIso } from '@/lib/purchase-flow';
 import { isPartyOpenForExpenses } from '@/lib/permissions';
 import { exportToPdf } from '@/lib/export';
+import { PartyFinancePanel } from '@/components/parties/party-finance-panel';
 
 const EMPTY: OpsRow[] = [];
 
@@ -77,6 +85,23 @@ export default function PartyDetailPage({
 
   const party = useMemo(() => (raw ? normalizeParty(raw) : null), [raw]);
   const contract = contracts.find((c) => c.id === party?.contractId);
+  const wagonsAll = useOpsStore((s) => s.wagons);
+  const lotsAll = useOpsStore((s) => s.stockLots);
+  const [tab, setTab] = useState('overview');
+
+  const partyWagons = useMemo(
+    () => (party ? wagonsAll.filter((w) => w.partyId === party.id) : []),
+    [wagonsAll, party]
+  );
+  const partyLots = useMemo(
+    () => (party ? lotsAll.filter((l) => l.partyId === party.id) : []),
+    [lotsAll, party]
+  );
+  const live = useMemo(() => {
+    if (!party) return null;
+    return computePartyMetrics({ party, wagons: partyWagons, lots: partyLots });
+  }, [party, partyWagons, partyLots]);
+  const wagonSummary = useMemo(() => summarizePartyWagons(partyWagons), [partyWagons]);
 
   if (!party) {
     return (
@@ -92,6 +117,19 @@ export default function PartyDetailPage({
   const titleProduct = party.product || contract?.product || '—';
   const titleSupplier = party.supplierName || contract?.supplierName || '—';
   const unit = party.unit || contract?.unit || 'تن';
+
+  const tabs = [
+    { id: 'overview', label: locale === 'en' ? 'Overview' : 'نمای کلی' },
+    { id: 'finance', label: locale === 'en' ? 'Finance' : 'مالی' },
+    { id: 'wagons', label: locale === 'en' ? 'Wagons' : 'واگن‌ها' },
+    { id: 'arrival', label: locale === 'en' ? 'Arrival' : 'رسیدن' },
+    { id: 'unloading', label: locale === 'en' ? 'Unloading' : 'تخلیه' },
+    { id: 'expenses', label: locale === 'en' ? 'Expenses' : 'مصارف' },
+    { id: 'stock', label: locale === 'en' ? 'Stock' : 'موجودی' },
+    { id: 'sales', label: locale === 'en' ? 'Sales' : 'فروش' },
+    { id: 'documents', label: locale === 'en' ? 'Documents' : 'اسناد' },
+    { id: 'timeline', label: locale === 'en' ? 'Timeline' : 'تایم‌لاین' },
+  ];
 
   const openEdit = () => {
     const next: Record<string, string> = {
@@ -201,22 +239,60 @@ export default function PartyDetailPage({
   const partyCompany = party.company || contract?.company || 'arya';
 
   return (
-    <div className="space-y-5 animate-fade-in">
+    <>
+      <div className="mb-4">
       <FlowLinks
         steps={PURCHASE_FLOW_STEPS.map((s) => ({
           ...s,
           active: s.href === '/dashboard/parties',
         }))}
       />
+      </div>
 
-      <BrandDocumentHeader
-        company={partyCompany}
-        title={`${locale === 'en' ? 'Party' : 'پارتی'} ${party.number || party.id}`}
-        subtitle={`${titleSupplier} — ${titleProduct} — ${locale === 'en' ? 'Contract' : 'قرارداد'} ${party.contractNumber}`}
-        actions={
+      <DetailPageShell
+        hero={{
+          title: `${locale === 'en' ? 'Party' : 'پارتی'} ${party.number || party.id}`,
+          subtitle: `${titleSupplier} · ${titleProduct}`,
+          badges: [
+            {
+              label: partyStatusLabel(party.status, locale),
+              tone: contractStatusTone(party.status),
+            },
+          ],
+          meta: [
+            {
+              label: locale === 'en' ? 'Contract' : 'قرارداد',
+              value: party.contractNumber || '—',
+            },
+            { label: locale === 'en' ? 'Location' : 'محل', value: party.location || '—' },
+            { label: locale === 'en' ? 'Unit' : 'واحد', value: unit },
+          ],
+          metrics: live
+            ? [
+                {
+                  label: locale === 'en' ? 'Planned' : 'برنامه',
+                  value: `${formatNumber(live.plannedQty, 2)} ${unit}`,
+                },
+                {
+                  label: locale === 'en' ? 'Unloaded' : 'تخلیه',
+                  value: `${formatNumber(live.unloaded, 2)} ${unit}`,
+                },
+                {
+                  label: locale === 'en' ? 'Sellable' : 'قابل‌فروش',
+                  value: `${formatNumber(live.sellable, 2)} ${unit}`,
+                  tone: 'success',
+                },
+                {
+                  label: locale === 'en' ? 'Shortage' : 'کسری',
+                  value: `${formatNumber(live.shortage, 2)} ${unit}`,
+                  tone: live.shortage > 0 ? 'danger' : 'default',
+                },
+              ]
+            : undefined,
+          actions: (
+            <div className="flex flex-wrap gap-2 max-sm:sticky max-sm:bottom-2 max-sm:z-10">
           <Button
             size="sm"
-            className="bg-emerald-500 text-white hover:bg-emerald-400"
             onClick={() =>
               void exportToPdf(
                 `${locale === 'en' ? 'Party' : 'پارتی'} ${party.number}`,
@@ -241,37 +317,210 @@ export default function PartyDetailPage({
           >
             {locale === 'en' ? 'Print / PDF' : 'خروجی پارتی'}
           </Button>
-        }
-      />
+              <Button size="sm" variant="outline" onClick={openEdit}>
+                <Pencil className="h-3.5 w-3.5" />
+                {t('edit')}
+              </Button>
+              <Button size="sm" onClick={() => setReceiveOpen(true)}>
+                <PackagePlus className="h-3.5 w-3.5" />
+                {locale === 'en' ? 'Send to warehouse' : 'ورود به انبار'}
+              </Button>
+            </div>
+          ),
+        }}
+        tabs={tabs}
+        activeTab={tab}
+        onTabChange={setTab}
+      >
 
-      {/* Header card matching the spreadsheet style */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="grid gap-0 border-b border-slate-200 md:grid-cols-[auto_1fr_auto_auto]">
-          <div className="flex items-center justify-center bg-amber-100 px-5 py-4 text-2xl font-extrabold text-amber-900 num">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusPill
+          label={partyStatusLabel(party.status, locale)}
+          tone={contractStatusTone(party.status)}
+        />
+        <Link href={`/dashboard/wagons?partyId=${party.id}`}>
+          <Button size="sm" variant="outline">
+            <TrainFront className="h-4 w-4" />
+            {locale === 'en' ? 'Wagons' : 'واگن‌ها'}
+          </Button>
+        </Link>
+        <Link href={`/dashboard/wagons/unload`}>
+          <Button size="sm" variant="outline">
+            {locale === 'en' ? 'Unload wagon' : 'تخلیه واگن'}
+          </Button>
+        </Link>
+      </div>
+
+      {live ? (
+        <MetricStrip
+          items={[
+            {
+              label: locale === 'en' ? 'Planned' : 'برنامه',
+              value: `${formatNumber(live.plannedQty, 2)} ${unit}`,
+            },
+            {
+              label: locale === 'en' ? 'Loaded at origin' : 'بارگیری مبدأ',
+              value: `${formatNumber(live.originLoaded, 2)} ${unit}`,
+            },
+            {
+              label: locale === 'en' ? 'Arrived' : 'رسیده',
+              value: `${formatNumber(live.arrived, 2)} ${unit}`,
+            },
+            {
+              label: locale === 'en' ? 'Unloaded' : 'تخلیه',
+              value: `${formatNumber(live.unloaded, 2)} ${unit}`,
+            },
+            {
+              label: locale === 'en' ? 'Shortage' : 'کسری',
+              value: `${formatNumber(live.shortage, 2)} ${unit}`,
+              tone: 'danger',
+            },
+            {
+              label: locale === 'en' ? 'Waste' : 'ضایعات',
+              value: `${formatNumber(live.waste, 2)} ${unit}`,
+            },
+            {
+              label: locale === 'en' ? 'Sellable' : 'قابل‌فروش',
+              value: `${formatNumber(live.sellable, 2)} ${unit}`,
+              tone: 'ok',
+            },
+            {
+              label: locale === 'en' ? 'Sold' : 'فروخته',
+              value: `${formatNumber(live.sold, 2)} ${unit}`,
+            },
+            {
+              label: locale === 'en' ? 'Current stock' : 'موجودی فعلی',
+              value: `${formatNumber(live.stockQty, 2)} ${unit}`,
+              tone: 'gold',
+            },
+          ]}
+        />
+      ) : null}
+
+      {tab === 'finance' && raw ? (
+        <Card>
+          <CardContent className="p-5">
+            <PartyFinancePanel partyId={party.id} partyRaw={raw} />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {tab === 'wagons' ? (
+        <Card>
+          <CardContent className="space-y-3 p-5">
+            <p className="text-sm text-[var(--text-secondary)]">
+              {wagonSummary.planned} planned · {wagonSummary.arrived} arrived ·{' '}
+              {wagonSummary.unloaded} unloaded · {wagonSummary.inTransit} in transit ·{' '}
+              {wagonSummary.atBorder} at border
+            </p>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{locale === 'en' ? 'Wagon' : 'واگن'}</TableHead>
+                  <TableHead>{locale === 'en' ? 'Origin wt' : 'وزن مبدأ'}</TableHead>
+                  <TableHead>{locale === 'en' ? 'Unloaded' : 'تخلیه'}</TableHead>
+                  <TableHead>{locale === 'en' ? 'Status' : 'وضعیت'}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {partyWagons.map((w) => (
+                  <TableRow key={w.id}>
+                    <TableCell>
+                      <Link
+                        href={`/dashboard/wagons/${w.id}`}
+                        className="font-bold text-[var(--accent)] num"
+                      >
+                        {w.wagonNumber}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="num">{formatNumber(w.originWeight, 2)}</TableCell>
+                    <TableCell className="num">{formatNumber(w.unloadedWeight, 2)}</TableCell>
+                    <TableCell>
+                      <StatusPill
+                        label={wagonStatusLabel(w.status, locale)}
+                        tone={contractStatusTone(w.status)}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {tab === 'stock' ? (
+        <Card>
+          <CardContent className="p-5">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{locale === 'en' ? 'Warehouse' : 'گدام'}</TableHead>
+                  <TableHead>{locale === 'en' ? 'Wagon' : 'واگن'}</TableHead>
+                  <TableHead>{locale === 'en' ? 'Qty' : 'موجود'}</TableHead>
+                  <TableHead>{locale === 'en' ? 'Sold' : 'فروش'}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {partyLots.map((l) => (
+                  <TableRow key={l.id}>
+                    <TableCell>{l.warehouseName}</TableCell>
+                    <TableCell className="num">{l.wagonNumber || '—'}</TableCell>
+                    <TableCell className="num">{formatNumber(l.qty, 2)}</TableCell>
+                    <TableCell className="num">{formatNumber(l.soldQty || 0, 2)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {tab === 'timeline' ? (
+        <ol className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-primary)] p-5">
+          {partyWagons.flatMap((w) =>
+            w.timeline.map((ev) => (
+              <li key={`${w.id}-${ev.id}`} className="text-sm">
+                <span className="font-bold num">{ev.at}</span> — {w.wagonNumber}:{' '}
+                {wagonStatusLabel(ev.status, locale)}
+                {ev.note ? ` (${ev.note})` : ''}
+              </li>
+            ))
+          )}
+        </ol>
+      ) : null}
+
+      {(tab === 'overview' ||
+        tab === 'arrival' ||
+        tab === 'unloading' ||
+        tab === 'expenses' ||
+        tab === 'sales' ||
+        tab === 'documents') && (
+        <>
+      <section className="overflow-hidden rounded-[var(--card-radius)] border border-[var(--border)] bg-[var(--card-bg)]">
+        <div className="grid gap-0 border-b border-[var(--border)] md:grid-cols-[auto_1fr_auto_auto]">
+          <div className="flex items-center justify-center bg-[var(--surface-secondary)] px-5 py-4 text-2xl font-extrabold text-[var(--text-primary)] num">
             {party.number || party.id}
           </div>
-          <div className="flex flex-col justify-center gap-1 bg-rose-50 px-5 py-4 text-center">
-            <p className="text-base font-extrabold text-rose-900 sm:text-lg">{titleSupplier}</p>
-            <p className="text-sm font-semibold text-slate-700">
+          <div className="flex flex-col justify-center gap-1 bg-[var(--card-bg)] px-5 py-4 text-center">
+            <p className="text-base font-extrabold text-[var(--text-primary)] sm:text-lg">{titleSupplier}</p>
+            <p className="text-sm font-semibold text-[var(--text-secondary)]">
               {locale === 'en' ? 'Party' : 'پارتی'} {party.plannedQty || party.number}{' '}
               {unit} {titleProduct} — {locale === 'en' ? 'Contract' : 'قرارداد'}{' '}
               <Link
                 href={`/dashboard/contracts/${party.contractId}`}
-                className="text-teal-700 hover:underline num"
+                className="text-[var(--accent)] hover:underline num"
               >
                 {party.contractNumber}
               </Link>
             </p>
           </div>
-          <div className="flex items-center justify-center bg-black px-4 py-3">
-            <CompanyLogo company={partyCompany} size="md" />
-          </div>
-          <div className="flex items-center justify-center bg-slate-50 px-5 py-4 text-sm font-bold text-slate-800">
+          <div className="flex items-center justify-center bg-[var(--surface-secondary)] px-5 py-4 text-sm font-bold text-[var(--text-primary)]">
             {party.location || '—'}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
           <div className="flex flex-wrap gap-2">
             <Badge variant="info">{titleProduct}</Badge>
             <Badge variant="muted">{unit}</Badge>
@@ -304,14 +553,6 @@ export default function PartyDetailPage({
             </Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={openEdit}>
-              <Pencil className="ms-2 h-3.5 w-3.5" />
-              {t('edit')}
-            </Button>
-            <Button size="sm" onClick={() => setReceiveOpen(true)}>
-              <PackagePlus className="ms-2 h-3.5 w-3.5" />
-              {locale === 'en' ? 'Send to warehouse' : 'ورود به انبار'}
-            </Button>
             <Link href="/dashboard/parties">
               <Button size="sm" variant="outline">
                 <ArrowRight className="ms-2 h-3.5 w-3.5" />
@@ -324,7 +565,7 @@ export default function PartyDetailPage({
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50">
+              <TableRow className="bg-[var(--surface-secondary)]">
                 <TableHead className="min-w-[160px]">
                   {locale === 'en' ? 'Status' : 'وضعیت'}
                 </TableHead>
@@ -343,8 +584,8 @@ export default function PartyDetailPage({
               {STAGES.map((s) => {
                 const m = party[s.key] as PartyStageMetrics;
                 return (
-                  <TableRow key={s.key} className={s.key === 'sellable' ? 'bg-emerald-50/60' : undefined}>
-                    <TableCell className="font-semibold text-slate-800">
+                  <TableRow key={s.key} className={s.key === 'sellable' ? 'bg-[var(--success-soft)]' : undefined}>
+                    <TableCell className="font-semibold text-[var(--text-primary)]">
                       {locale === 'en' ? s.en : s.fa}
                     </TableCell>
                     <TableCell className="text-center num font-medium">
@@ -367,7 +608,7 @@ export default function PartyDetailPage({
       <div className="grid gap-3 sm:grid-cols-3">
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[var(--text-muted)]">
               {locale === 'en' ? 'Planned qty' : 'مقدار برنامه‌ریزی'}
             </p>
             <p className="mt-1 text-xl font-bold num">
@@ -377,28 +618,31 @@ export default function PartyDetailPage({
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[var(--text-muted)]">
               {locale === 'en' ? 'Sellable' : 'قابل فروش'}
             </p>
-            <p className="mt-1 text-xl font-bold num text-emerald-700">
+            <p className="mt-1 text-xl font-bold num text-[var(--success)]">
               {formatNumber(party.sellable.qty, 0)} {unit}
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[var(--text-muted)]">
               {locale === 'en' ? 'Linked contract' : 'قرارداد مرتبط'}
             </p>
             <Link
               href={`/dashboard/contracts/${party.contractId}`}
-              className="mt-1 block text-xl font-bold text-teal-700 hover:underline num"
+              className="mt-1 block text-xl font-bold text-[var(--accent)] hover:underline num"
             >
               {party.contractNumber}
             </Link>
           </CardContent>
         </Card>
       </div>
+      </>
+      )}
+      </DetailPageShell>
 
       <Dialog
         open={editOpen}
@@ -435,8 +679,8 @@ export default function PartyDetailPage({
         </div>
         <div className="mt-4 space-y-3">
           {STAGES.filter((s) => s.key !== 'sellable').map((s) => (
-            <div key={s.key} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-              <p className="mb-2 text-sm font-semibold text-slate-700">
+            <div key={s.key} className="rounded-xl border border-[var(--border)] bg-[var(--card-bg)] p-3">
+              <p className="mb-2 text-sm font-semibold text-[var(--text-secondary)]">
                 {locale === 'en' ? s.en : s.fa}
               </p>
               <div className="grid gap-2 sm:grid-cols-3">
@@ -467,7 +711,7 @@ export default function PartyDetailPage({
               </div>
             </div>
           ))}
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--text-muted)]">
             {locale === 'en'
               ? 'Sellable is calculated automatically: unloaded − sold − shortage − waste.'
               : 'قابل فروش به‌صورت خودکار محاسبه می‌شود: تخلیه − فروش − کسرات − ضایعات.'}
@@ -499,7 +743,7 @@ export default function PartyDetailPage({
         }
       >
         <div className="space-y-3">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-[var(--text-secondary)]">
             {locale === 'en' ? 'Unloaded qty' : 'مقدار تخلیه'}:{' '}
             <strong className="num">
               {formatNumber(party.unloaded.qty, 3)} {unit}
@@ -517,12 +761,12 @@ export default function PartyDetailPage({
             </Select>
           </div>
           {warehouses.length === 0 ? (
-            <Link href="/dashboard/warehouses" className="text-sm text-teal-700 underline">
+            <Link href="/dashboard/warehouses" className="text-sm text-[var(--accent)] underline">
               {locale === 'en' ? 'Create a warehouse first' : 'ابتدا یک انبار بسازید'}
             </Link>
           ) : null}
         </div>
       </Dialog>
-    </div>
+    </>
   );
 }

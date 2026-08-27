@@ -10,6 +10,7 @@ import { RoleEditorDialog } from '@/components/settings/role-editor-dialog';
 import { UserAccessCard } from '@/components/settings/user-access-panel';
 import {
   syncRolesToServer,
+  syncRoleLoginUsers,
   useCustomRolesStore,
   type CustomRole,
 } from '@/lib/custom-roles-store';
@@ -30,7 +31,10 @@ export default function RolesPage() {
   const [editing, setEditing] = useState<CustomRole | null>(null);
 
   useEffect(() => {
-    if (isAdmin) void syncRolesToServer(customRoles);
+    if (isAdmin) {
+      void syncRolesToServer(customRoles);
+      void syncRoleLoginUsers(customRoles);
+    }
   }, [customRoles, isAdmin]);
 
   const openCreate = () => {
@@ -49,12 +53,14 @@ export default function RolesPage() {
     } else {
       addRole(values);
     }
-    void syncRolesToServer(useCustomRolesStore.getState().roles);
+    const roles = useCustomRolesStore.getState().roles;
+    void syncRolesToServer(roles);
+    void syncRoleLoginUsers(roles);
   };
 
   if (!isAdmin) {
     return (
-      <div className="rounded-2xl border border-rose-100 bg-rose-50/50 p-8 text-center">
+      <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-8 text-center">
         <p className="font-bold text-rose-800">
           {tx('فقط ادمین می‌تواند نقش‌ها را مدیریت کند', 'Only admin can manage roles')}
         </p>
@@ -65,10 +71,11 @@ export default function RolesPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
+        breadcrumbs={[{ label: tx('تنظیمات', 'Settings'), href: '/dashboard/settings' }]}
         title={tx('نقش‌ها و دسترسی', 'Roles & access')}
         description={tx(
-          'نام نقش را خودتان بگذارید و مشخص کنید به کدام بخش‌ها دسترسی دارد',
-          'Name each role and choose which sections it can access'
+          'نام نقش، اطلاعات ورود، بخش‌های مجاز و قفل IP — صفحه ورود بدون انتخاب نقش است',
+          'Role name, login credentials, sections, and IP lock — login has no role picker'
         )}
         actions={
           <Button onClick={openCreate}>
@@ -78,14 +85,14 @@ export default function RolesPage() {
         }
       />
 
-      <Card className="border-teal-200 bg-teal-50/40 shadow-none">
+      <Card className="border-[var(--accent)]/30 bg-[var(--accent-soft)] shadow-none">
         <CardContent className="flex items-start gap-4 p-5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-100 text-teal-700">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
             <ShieldCheck className="h-6 w-6" />
           </div>
           <div>
-            <p className="font-extrabold text-slate-900">{tx('نقش ادمین', 'Admin role')}</p>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="font-extrabold text-[var(--text-primary)]">{tx('نقش ادمین', 'Admin role')}</p>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
               {tx(
                 'تنها نقش ثابت سیستم — دسترسی کامل، مدیریت کاربران و نقش‌ها',
                 'The only fixed system role — full access, users and roles management'
@@ -103,10 +110,10 @@ export default function RolesPage() {
       />
 
       <section>
-        <h2 className="text-base font-extrabold text-slate-900">
+        <h2 className="text-base font-extrabold text-[var(--text-primary)]">
           {tx('نقش‌های سفارشی', 'Custom roles')} ({customRoles.length})
         </h2>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-[var(--text-muted)]">
           {tx(
             'هر نقش: بخش‌های مجاز، مفاد و ضرر، محدودیت IP و موبایل',
             'Each role: allowed sections, P&L, IP and mobile restrictions'
@@ -114,9 +121,9 @@ export default function RolesPage() {
         </p>
 
         {customRoles.length === 0 ? (
-          <Card className="mt-4 rounded-2xl border-dashed border-slate-200 shadow-none">
+          <Card className="mt-4 rounded-xl border-dashed border-[var(--border)] shadow-none">
             <CardContent className="py-12 text-center">
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-[var(--text-muted)]">
                 {tx('هنوز نقش سفارشی نساخته‌اید', 'No custom roles yet')}
               </p>
               <Button className="mt-4" onClick={openCreate}>
@@ -128,12 +135,12 @@ export default function RolesPage() {
         ) : (
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
             {customRoles.map((r) => (
-              <Card key={r.id} className="rounded-2xl border-slate-200 shadow-none">
+              <Card key={r.id} className="rounded-xl border-[var(--border)] shadow-none">
                 <CardContent className="p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-base font-extrabold text-slate-900">{r.name}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-400 num">{r.id}</p>
+                      <p className="text-base font-extrabold text-[var(--text-primary)]">{r.name}</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)] num">{r.id}</p>
                     </div>
                     <div className="flex gap-1">
                       <Button size="icon" variant="ghost" onClick={() => openEdit(r)}>
@@ -146,7 +153,9 @@ export default function RolesPage() {
                         onClick={() => {
                           if (window.confirm(tx('حذف این نقش؟', 'Delete this role?'))) {
                             removeRole(r.id);
-                            void syncRolesToServer(useCustomRolesStore.getState().roles);
+                            const roles = useCustomRolesStore.getState().roles;
+                            void syncRolesToServer(roles);
+                            void syncRoleLoginUsers(roles);
                           }
                         }}
                       >
@@ -164,13 +173,27 @@ export default function RolesPage() {
                         </Badge>
                       ))}
                     {moduleKeysForRole(r.id, customRoles).length > 6 ? (
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-[var(--text-muted)]">
                         +{moduleKeysForRole(r.id, customRoles).length - 6}
                       </span>
                     ) : null}
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+                    <span
+                      className={
+                        r.active !== false
+                          ? 'rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-bold text-[var(--accent)]'
+                          : 'rounded-full bg-[var(--surface-secondary)] px-2 py-0.5 font-bold text-[var(--text-muted)]'
+                      }
+                    >
+                      {r.active !== false ? tx('فعال', 'Active') : tx('غیرفعال', 'Inactive')}
+                    </span>
+                    {r.loginUsername ? (
+                      <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-bold text-indigo-800 num" dir="ltr">
+                        @{r.loginUsername}
+                      </span>
+                    ) : null}
                     {r.profitLoss ? (
                       <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-bold text-emerald-800">
                         P&L
@@ -178,7 +201,10 @@ export default function RolesPage() {
                     ) : null}
                     {r.companyNetworkOnly ? (
                       <span className="rounded-full bg-sky-100 px-2 py-0.5 font-bold text-sky-800">
-                        {tx('فقط شبکه شرکت', 'LAN only')}
+                        {tx('قفل IP', 'IP lock')}
+                        {r.allowedCidrs?.length
+                          ? ` · ${r.allowedCidrs.length}`
+                          : ''}
                       </span>
                     ) : null}
                     {r.blockMobile ? (
@@ -187,6 +213,23 @@ export default function RolesPage() {
                       </span>
                     ) : null}
                   </div>
+                  {r.companyNetworkOnly && r.allowedCidrs?.length ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5" dir="ltr">
+                      {r.allowedCidrs.slice(0, 4).map((ip) => (
+                        <span
+                          key={ip}
+                          className="rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
+                        >
+                          {ip.endsWith('/32') ? ip.replace(/\/32$/, '') : ip}
+                        </span>
+                      ))}
+                      {r.allowedCidrs.length > 4 ? (
+                        <span className="text-[10px] text-[var(--text-muted)]">
+                          +{r.allowedCidrs.length - 4}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             ))}

@@ -175,10 +175,10 @@ export function RecordActions({
           {fields.map((f) => (
             <div
               key={f.key}
-              className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"
+              className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-secondary)] px-3 py-2"
             >
-              <p className="text-xs text-slate-500">{f.label}</p>
-              <p className="mt-1 text-sm font-medium text-slate-900 break-words">
+              <p className="text-xs text-[var(--text-muted)]">{f.label}</p>
+              <p className="mt-1 break-words text-sm font-medium text-[var(--text-primary)]">
                 {String(row[f.key] ?? '—')}
               </p>
             </div>
@@ -200,7 +200,7 @@ export function RecordActions({
           </>
         }
       >
-        <p className="mb-3 text-xs leading-5 text-slate-500">
+        <p className="mb-3 text-xs leading-5 text-[var(--text-muted)]">
           {tx(
             'تاریخ سند را می‌توانید به هر تاریخ دلخواه تغییر دهید.',
             'You can set this document date to any date you need.'
@@ -250,7 +250,7 @@ export function RecordActions({
           </>
         }
       >
-        <p className="text-sm text-slate-600">{t('confirmDelete')}</p>
+        <p className="text-sm text-[var(--text-secondary)]">{t('confirmDelete')}</p>
       </Dialog>
     </>
   );

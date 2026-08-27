@@ -14,7 +14,7 @@ async function requireAdmin() {
 export async function GET() {
   const admin = await requireAdmin();
   if (!admin) {
-    return NextResponse.json({ error: 'فقط ادمین' }, { status: 403 });
+    return NextResponse.json({ code: 'ADMIN_REQUIRED', messageFa: 'فقط ادمین', messageEn: 'Administrator access is required', error: 'فقط ادمین' }, { status: 403 });
   }
   return NextResponse.json(getRolesConfig());
 }
@@ -22,12 +22,12 @@ export async function GET() {
 export async function PUT(request: Request) {
   const admin = await requireAdmin();
   if (!admin) {
-    return NextResponse.json({ error: 'فقط ادمین' }, { status: 403 });
+    return NextResponse.json({ code: 'ADMIN_REQUIRED', messageFa: 'فقط ادمین', messageEn: 'Administrator access is required', error: 'فقط ادمین' }, { status: 403 });
   }
 
   const body = (await request.json().catch(() => ({}))) as { roles?: ServerRoleConfig[] };
   if (!Array.isArray(body.roles) || body.roles.length === 0) {
-    return NextResponse.json({ error: 'invalid' }, { status: 400 });
+    return NextResponse.json({ code: 'INVALID_PAYLOAD', messageFa: 'داده ورودی نامعتبر است', messageEn: 'Invalid payload', error: 'invalid' }, { status: 400 });
   }
 
   setRolesConfig(body.roles);

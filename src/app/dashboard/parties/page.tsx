@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,12 +23,14 @@ import { FlowLinks, PURCHASE_FLOW_STEPS } from '@/components/shared/flow-links';
 import { useCompanyFormOptions } from '@/lib/use-company-form';
 import { useOpsStore, type OpsRow } from '@/lib/ops-store';
 import { normalizeParty } from '@/lib/stock-lots';
-import { isPartyOpenForExpenses } from '@/lib/permissions';
+import { isPartyOpenForExpenses, canAddPartyToContract } from '@/lib/permissions';
+import { computeContractMetrics } from '@/lib/contract-metrics';
 import { useProductCatalog } from '@/lib/product-catalog';
-import { MEASUREMENT_UNITS } from '@/lib/catalog-master';
+import { MEASUREMENT_UNITS, locationSelectOptions, unitSelectOptions, findProduct } from '@/lib/catalog-master';
 import { formatNumber } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n/store';
 import type { CompanyKey } from '@/lib/demo-data';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 const EMPTY: OpsRow[] = [];
 
@@ -50,8 +51,17 @@ export default function PartiesPage() {
     [rawRows]
   );
 
+  const activeContracts = useMemo(
+    () => contracts.filter((c) => canAddPartyToContract(c.status)),
+    [contracts]
+  );
+
+  const wagons = useOpsStore((s) => s.wagons);
+  const lots = useOpsStore((s) => s.stockLots);
+  const payments = useOpsStore((s) => s.contractPayments);
+
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <FlowLinks
         steps={PURCHASE_FLOW_STEPS.map((s) => ({
           ...s,
@@ -107,13 +117,10 @@ export default function PartiesPage() {
         }
       />
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">
-            {locale === 'en' ? 'Party list' : 'لیست پارتی‌ها'}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="px-0 pb-4 lg:pb-0">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar title={locale === 'en' ? 'Party list' : 'لیست پارتی‌ها'} count={rows.length} />
+        </div>
           <ResponsiveData
             table={
               <div className="table-scroll">
@@ -292,8 +299,7 @@ export default function PartiesPage() {
               )
             }
           />
-        </CardContent>
-      </Card>
+      </SectionCard>
 
       <CompactFormDialog
         open={createOpen}
@@ -311,7 +317,7 @@ export default function PartiesPage() {
             label: locale === 'en' ? 'Contract' : 'قرارداد',
             type: 'select',
             required: true,
-            options: contracts.map((c) => ({
+            options: activeContracts.map((c) => ({
               value: String(c.id),
               label: `${c.number} — ${c.supplierName} — ${c.product}`,
             })),
@@ -338,9 +344,14 @@ export default function PartiesPage() {
               label: locale === 'en' ? u.en : u.fa,
             })),
           },
-          { key: 'plannedQty', label: locale === 'en' ? 'Planned qty' : 'مقدار برنامه', type: 'number', required: true },
-          { key: 'plannedWagons', label: locale === 'en' ? 'Wagons/trucks' : 'واگن/موتر', type: 'number' },
-          { key: 'location', label: locale === 'en' ? 'Location' : 'محل', placeholder: 'هرات (تورغندی)' },
+          { key: 'plannedQty', label: locale === 'en' ? 'Planned qty' : 'مقدار برنامه', type: 'number', required: true, min: 0, step: '0.01', suffix: 'تن' },
+          { key: 'plannedWagons', label: locale === 'en' ? 'Wagons/trucks' : 'واگن/موتر', type: 'number', min: 0 },
+          {
+            key: 'location',
+            label: locale === 'en' ? 'Location' : 'محل',
+            type: 'select',
+            options: locationSelectOptions(locale),
+          },
           ...(showCompanyField
             ? [
                 {
@@ -355,10 +366,33 @@ export default function PartiesPage() {
         ]}
         submitLabel={t('save')}
         onSubmit={(v) => {
-          const contract = contracts.find((c) => String(c.id) === v.contractId);
-          const product = catalog.find((p) => p.code === v.productCode);
+          const contract = activeContracts.find((c) => String(c.id) === v.contractId);
+          if (!contract || !canAddPartyToContract(contract.status)) {
+            window.alert(
+              locale === 'en'
+                ? 'Contract is completed/cancelled — cannot add party.'
+                : 'قرارداد تکمیل یا لغو شده — پارتی جدید مجاز نیست.'
+            );
+            return;
+          }
           const qty = Number(v.plannedQty || 0);
-          const wagons = Number(v.plannedWagons || 0);
+          const m = computeContractMetrics({
+            contract,
+            parties: rawRows as unknown as Record<string, unknown>[],
+            wagons,
+            lots,
+            payments,
+          });
+          if (qty > m.remainingContract + 0.0001) {
+            window.alert(
+              locale === 'en'
+                ? `Party qty exceeds remaining contract (${m.remainingContract}).`
+                : `مقدار پارتی از باقی‌مانده قرارداد (${m.remainingContract}) بیشتر است.`
+            );
+            return;
+          }
+          const product = catalog.find((p) => p.code === v.productCode);
+          const wagonsCount = Number(v.plannedWagons || 0);
           addToList('parties', {
             number: v.number.trim(),
             contractId: contract?.id ?? 0,
@@ -369,9 +403,9 @@ export default function PartiesPage() {
             unit: v.unit || product?.unit || contract?.unit || 'تن',
             location: v.location,
             company: (v.company as CompanyKey) || contract?.company || defaultCompany,
-            plannedWagons: wagons,
+            plannedWagons: wagonsCount,
             plannedQty: qty,
-            wagons,
+            wagons: wagonsCount,
             qty,
             arrived: 0,
             unloaded: 0,
@@ -383,11 +417,11 @@ export default function PartiesPage() {
             arrivedWagons: 0,
             unloadedWagons: 0,
             soldWagons: 0,
-            status: locale === 'en' ? 'Open' : 'ثبت‌شده',
+            status: 'scheduled',
             notes: v.notes || '',
           });
         }}
       />
-    </div>
+    </PageShell>
   );
 }

@@ -1,4 +1,5 @@
 import type { CompanyKey } from '@/lib/demo-data';
+import type { PurchaseKind } from '@/lib/purchase-architecture';
 
 export type PurchaseStatus = 'pending' | 'approved' | 'completed' | 'cancelled';
 
@@ -22,6 +23,10 @@ export const PURCHASE_STATUS_META: Record<
 export type PurchaseOrder = {
   id: number;
   code: string;
+  /** Shared reference across PO → Goods Receipt → Invoice */
+  chainRef: string;
+  /** normal = ad-hoc; contract_import_ref = internal reference only */
+  purchaseKind: PurchaseKind;
   date: string;
   expectedDate: string;
   supplier: string;
@@ -36,13 +41,17 @@ export type PurchaseOrder = {
   company: CompanyKey;
   status: PurchaseStatus;
   notes: string;
+  contractId?: number;
+  contractNumber?: string;
 };
 
 export type PurchaseInvoice = {
   id: number;
-  purchaseOrderId: number;
+  purchaseOrderId?: number;
   companyPurchaseId?: number;
+  goodsReceiptId?: number;
   poCode: string;
+  chainRef: string;
   code: string;
   date: string;
   dueDate: string;
@@ -57,13 +66,21 @@ export type PurchaseInvoice = {
   company: CompanyKey;
   status: PurchaseStatus;
   notes: string;
+  journalEntryId?: number;
+  contractId?: number;
+  contractNumber?: string;
+  partyId?: number;
+  partyNumber?: string;
+  transactionId?: number;
 };
 
+/** Goods Receipt (UI: دریافت خرید) — inventory on confirm */
 export type CompanyPurchase = {
   id: number;
   purchaseOrderId: number;
   invoiceId: number;
   poCode: string;
+  chainRef: string;
   number: string;
   date: string;
   seller: string;
@@ -71,6 +88,8 @@ export type CompanyPurchase = {
   product: string;
   productCode: string;
   qty: number;
+  receivedQty?: number;
+  rejectedQty?: number;
   unit: string;
   rate: number;
   amount: number;
@@ -80,10 +99,15 @@ export type CompanyPurchase = {
   paid: number;
   balance: number;
   location: string;
+  warehouseId?: number;
+  warehouseName?: string;
+  stockLotId?: number;
   contract: string;
   company: CompanyKey;
   status: PurchaseStatus;
   notes: string;
+  journalEntryId?: number;
+  isGoodsReceipt?: boolean;
 };
 
 export type GoodsStat = {

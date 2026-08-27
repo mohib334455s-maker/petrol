@@ -1,12 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Plus } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -16,9 +14,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
-import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
-import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
+import { MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { PurchaseStatusBadge, useCompanyName } from '@/components/purchases/purchase-status-badge';
@@ -30,9 +26,11 @@ import { useProductCatalog } from '@/lib/product-catalog';
 import { todayIso } from '@/lib/purchase-flow';
 import { formatCurrency, formatNumber } from '@/lib/utils';
 import { FlowLinks, PURCHASE_FLOW_STEPS } from '@/components/shared/flow-links';
+import { currencySelectOptions } from '@/lib/catalog-master';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 export default function PurchaseOrdersPage() {
-  const { t } = useI18n();
+  const { t, tx, locale } = useI18n();
   const companyName = useCompanyName();
   const { company } = useCompanyStore();
   const { options: companyOptions, defaultCompany, showCompanyField } =
@@ -40,16 +38,11 @@ export default function PurchaseOrdersPage() {
   const catalog = useProductCatalog();
   const suppliers = useOpsStore((s) => s.suppliers);
   const orders = useOpsStore((s) => s.purchaseOrders);
-  const invoices = useOpsStore((s) => s.purchaseInvoices);
   const purchases = useOpsStore((s) => s.companyPurchases);
   const addPurchaseOrder = useOpsStore((s) => s.addPurchaseOrder);
   const setPurchaseOrderStatus = useOpsStore((s) => s.setPurchaseOrderStatus);
   const searchParams = useSearchParams();
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (searchParams.get('new') === '1') setOpen(true);
-  }, [searchParams]);
+  const [open, setOpen] = useState(() => searchParams.get('new') === '1');
 
   const rows = useMemo(
     () => orders.filter((o) => matchesCompany(o.company, company)),
@@ -67,13 +60,6 @@ export default function PurchaseOrdersPage() {
           options: suppliers.map((s) => ({ value: String(s.id), label: s.name })),
         },
         {
-          key: 'company',
-          label: t('colCompany'),
-          type: 'select' as const,
-          required: true,
-          options: companyOptions,
-        },
-        {
           key: 'productCode',
           label: t('colProduct'),
           type: 'select' as const,
@@ -83,24 +69,29 @@ export default function PurchaseOrdersPage() {
         { key: 'qty', label: t('colQty'), type: 'number' as const, required: true },
         { key: 'unitPrice', label: t('colRate'), type: 'number' as const, required: true },
         { key: 'date', label: t('colOrderDate'), type: 'date' as const, required: true },
-        { key: 'expectedDate', label: t('colExpectedDate'), type: 'date' as const },
         {
           key: 'currency',
           label: t('colCurrency'),
           type: 'select' as const,
-          options: [
-            { value: 'USD', label: 'USD' },
-            { value: 'AED', label: 'AED' },
-            { value: 'AFN', label: 'AFN' },
-          ],
+          options: currencySelectOptions(locale),
         },
+        ...(showCompanyField
+          ? [
+              {
+                key: 'company',
+                label: t('colCompany'),
+                type: 'select' as const,
+                options: companyOptions,
+              },
+            ]
+          : []),
         { key: 'notes', label: t('colNotes'), type: 'text' as const },
-      ].filter((f) => f.key !== 'company' || showCompanyField),
-    [t, suppliers, catalog, companyOptions, showCompanyField]
+      ],
+    [t, suppliers, catalog, companyOptions, showCompanyField, locale]
   );
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <FlowLinks
         steps={PURCHASE_FLOW_STEPS.map((s) => ({
           ...s,
@@ -109,36 +100,24 @@ export default function PurchaseOrdersPage() {
       />
 
       <PageHeader
-        title={t('poTitle')}
-        description={t('poDesc')}
+        title={tx('سفارش خرید عادی', 'Normal purchase orders')}
+        description={tx(
+          'فقط خرید غیرقراردادی. واردات قراردادی از مسیر قرارداد → پارتی → واگن → تخلیه مدیریت می‌شود.',
+          'Ad-hoc purchases only. Contract imports use Contract → Party → Wagon → Unload.'
+        )}
         actions={
           <>
-            <ExportButtons
-              filename="purchase-orders"
-              title={t('poTitle')}
-              columns={[
-                { key: 'code', label: t('colOrderNo') },
-                { key: 'date', label: t('colOrderDate') },
-                { key: 'supplier', label: t('colSupplier') },
-                { key: 'product', label: t('colProduct') },
-                { key: 'qty', label: t('colQty') },
-                { key: 'unitPrice', label: t('colRate') },
-                { key: 'amount', label: t('colApproxAmount') },
-                { key: 'company', label: t('colCompany') },
-                { key: 'status', label: t('colStatus') },
-              ]}
-              rows={rows}
-            />
-            <CompanySwitcher />
-            <Button onClick={() => setOpen(true)} disabled={suppliers.length === 0 || catalog.length === 0}>
+            <Button
+              onClick={() => setOpen(true)}
+              disabled={suppliers.length === 0 || catalog.length === 0}
+            >
               <Plus className="ms-2 h-4 w-4" />
-              {t('newPurchaseOrder')}
+              {tx('سفارش جدید', 'New order')}
             </Button>
           </>
         }
       />
 
-      <p className="text-sm text-slate-500">{t('poCreatedHint')}</p>
       {suppliers.length === 0 ? (
         <p className="text-sm text-amber-700">
           <Link href="/dashboard/suppliers?new=1" className="underline">
@@ -147,11 +126,10 @@ export default function PurchaseOrdersPage() {
         </p>
       ) : null}
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">{t('poTitle')}</CardTitle>
-        </CardHeader>
-        <CardContent className="px-0 pb-4 lg:pb-0">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar title={tx('لیست خریدها', 'Purchase list')} count={rows.length} />
+        </div>
           <ResponsiveData
             table={
               <div className="table-scroll">
@@ -159,30 +137,28 @@ export default function PurchaseOrdersPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>{t('colOrderNo')}</TableHead>
+                      <TableHead>{tx('مرجع', 'Ref')}</TableHead>
                       <TableHead>{t('colSupplier')}</TableHead>
-                      <TableHead>{t('colCompany')}</TableHead>
                       <TableHead>{t('colProduct')}</TableHead>
                       <TableHead>{t('colQty')}</TableHead>
-                      <TableHead>{t('colRate')}</TableHead>
                       <TableHead>{t('colApproxAmount')}</TableHead>
                       <TableHead>{t('colOrderDate')}</TableHead>
-                      <TableHead>{t('colExpectedDate')}</TableHead>
                       <TableHead>{t('colStatus')}</TableHead>
                       <TableHead className="text-center">{t('colActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {rows.length === 0 ? (
-                      <TableEmpty colSpan={11} message={t('noPurchaseOrders')} />
+                      <TableEmpty colSpan={8} message={t('noPurchaseOrders')} />
                     ) : null}
                     {rows.map((r) => {
-                      const invoice = invoices.find((i) => i.purchaseOrderId === r.id);
                       const purchase = purchases.find(
                         (p) => p.purchaseOrderId === r.id && p.status !== 'cancelled'
                       );
                       return (
                         <TableRow key={r.id}>
                           <TableCell className="font-semibold num">{r.code}</TableCell>
+                          <TableCell className="num text-xs text-slate-500">{r.chainRef || r.code}</TableCell>
                           <TableCell>
                             <Link
                               href={`/dashboard/suppliers/${r.supplierId}`}
@@ -191,29 +167,19 @@ export default function PurchaseOrdersPage() {
                               {r.supplier}
                             </Link>
                           </TableCell>
-                          <TableCell>{companyName(r.company)}</TableCell>
                           <TableCell>{r.product}</TableCell>
                           <TableCell className="num">
                             {formatNumber(r.qty, 0)} {r.unit}
-                          </TableCell>
-                          <TableCell className="num">
-                            {formatCurrency(r.unitPrice, r.currency)}
                           </TableCell>
                           <TableCell className="num font-semibold">
                             {formatCurrency(r.amount, r.currency)}
                           </TableCell>
                           <TableCell className="num">{r.date}</TableCell>
-                          <TableCell className="num">{r.expectedDate || '—'}</TableCell>
                           <TableCell>
                             <PurchaseStatusBadge status={r.status} />
                           </TableCell>
                           <TableCell>
                             <div className="flex flex-wrap items-center justify-end gap-1">
-                              {invoice ? (
-                                <Link href="/dashboard/purchases/invoices">
-                                  <Badge variant="muted">{invoice.code || t('invoicePendingNo')}</Badge>
-                                </Link>
-                              ) : null}
                               {r.status === 'pending' ? (
                                 <Button
                                   size="sm"
@@ -223,7 +189,7 @@ export default function PurchaseOrdersPage() {
                                   {t('approve')}
                                 </Button>
                               ) : null}
-                              {r.status !== 'cancelled' && r.status !== 'completed' && !purchase ? (
+                              {r.status === 'approved' || r.status === 'completed' ? (
                                 <Link href={`/dashboard/purchases/company?fromOrder=${r.id}`}>
                                   <Button size="sm" variant="outline">
                                     {t('receiveGoods')}
@@ -261,45 +227,33 @@ export default function PurchaseOrdersPage() {
                     metrics={[
                       { label: t('colProduct'), value: r.product },
                       { label: t('colQty'), value: `${formatNumber(r.qty, 0)} ${r.unit}` },
-                      { label: t('colApproxAmount'), value: formatCurrency(r.amount, r.currency) },
+                      {
+                        label: t('colApproxAmount'),
+                        value: formatCurrency(r.amount, r.currency),
+                      },
                       { label: t('colCompany'), value: companyName(r.company) },
                     ]}
-                    extra={
-                      <>
-                        <ExtraRow label={t('colExpectedDate')} value={r.expectedDate || '—'} />
-                        <ExtraRow label={t('colNotes')} value={r.notes || '—'} />
-                      </>
-                    }
-                    footer={
-                      r.status === 'pending' ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setPurchaseOrderStatus(r.id, 'approved')}
-                        >
-                          {t('approve')}
-                        </Button>
-                      ) : null
-                    }
                   />
                 ))
               )
             }
           />
-        </CardContent>
-      </Card>
+      </SectionCard>
 
       <CompactFormDialog
         open={open}
         onClose={() => setOpen(false)}
-        title={t('newPurchaseOrder')}
-        description={t('poCreatedHint')}
+        title={tx('خرید جدید', 'New purchase')}
+        description={tx(
+          'تأمین‌کننده، کالا، مقدار و نرخ را وارد کنید.',
+          'Enter vendor, product, quantity and rate.'
+        )}
         fields={fields}
         initial={{
           date: todayIso(),
-          expectedDate: '',
           qty: '',
           unitPrice: '',
+          currency: 'USD',
           company: defaultCompany,
         }}
         submitLabel={t('save')}
@@ -309,7 +263,7 @@ export default function PurchaseOrdersPage() {
           if (!supplier || !product) return;
           addPurchaseOrder({
             date: values.date || todayIso(),
-            expectedDate: values.expectedDate || '',
+            expectedDate: '',
             supplier: supplier.name,
             supplierId: supplier.id,
             product: product.label,
@@ -323,6 +277,6 @@ export default function PurchaseOrdersPage() {
           });
         }}
       />
-    </div>
+    </PageShell>
   );
 }

@@ -13,7 +13,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { ExpenseBalanceLink } from '@/components/expenses/expense-page-bar';
 import { ExpenseAccountDialog, ExpenseEntryDialog } from '@/components/expenses/expense-dialogs';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
@@ -21,6 +20,7 @@ import { EXPENSE_BOOKS, entryNet } from '@/lib/expense-ledger';
 import { useOpsStore } from '@/lib/ops-store';
 import { useI18n } from '@/lib/i18n/store';
 import { formatCurrency } from '@/lib/utils';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 export default function ExpensesHubPage() {
   const { t, tx } = useI18n();
@@ -47,7 +47,7 @@ export default function ExpensesHubPage() {
   const total = rows.reduce((s, r) => s + r.net, 0);
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <PageHeader
         title={t('pageExpenses')}
         description={tx(
@@ -56,26 +56,40 @@ export default function ExpensesHubPage() {
         )}
         actions={
           <>
-            <CompanySwitcher />
             <Button type="button" variant="outline" onClick={() => setAccountOpen(true)}>
               {tx('حساب مصرف جنس', 'Goods account')}
             </Button>
             <Button type="button" onClick={() => setEntryOpen(true)}>
-              <Plus className="ml-2 h-4 w-4" />
+              <Plus className="me-2 h-4 w-4" />
               {tx('ثبت مصرف', 'Record expense')}
             </Button>
           </>
         }
       />
 
-      <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="bg-[#1e3a5f] px-4 py-3 text-center text-lg font-bold text-white">
-          {tx('مصارف', 'Expenses')}
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--card-bg)] px-3 py-2.5">
+          <p className="text-[11px] text-[var(--text-muted)]">{tx('کل مصارف', 'Total expenses')}</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums">{formatCurrency(total)}</p>
+        </div>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--card-bg)] px-3 py-2.5">
+          <p className="text-[11px] text-[var(--text-muted)]">{tx('دفترهای فعال', 'Active books')}</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums">{rows.filter((r) => r.count > 0).length}</p>
+        </div>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--card-bg)] px-3 py-2.5">
+          <p className="text-[11px] text-[var(--text-muted)]">{tx('تعداد ثبت‌ها', 'Entries')}</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums">{filtered.length}</p>
+        </div>
+      </div>
+
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar title={tx('مصارف به تفکیک دفتر', 'Expenses by book')} count={rows.length} />
         </div>
         <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-16">NO</TableHead>
+                <TableHead className="w-16">{tx('شماره', 'No.')}</TableHead>
                 <TableHead>{tx('نوعیت', 'Type')}</TableHead>
                 <TableHead>{tx('بیلانس', 'Balance')}</TableHead>
               </TableRow>
@@ -83,25 +97,25 @@ export default function ExpensesHubPage() {
             <TableBody>
               {rows.map((r) => (
                 <TableRow key={r.code}>
-                  <TableCell className="num">{r.no}</TableCell>
-                  <TableCell>
+                  <TableCell className="py-2 num">{r.no}</TableCell>
+                  <TableCell className="py-2">
                     <Link href={r.href} className="font-medium hover:text-[var(--brand)]">
                       {tx(r.fa, r.en)}
                     </Link>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="py-2">
                     <ExpenseBalanceLink href={r.href} amount={r.net} empty={r.count === 0} />
                   </TableCell>
                 </TableRow>
               ))}
-              <TableRow className="bg-slate-50 font-bold">
+              <TableRow className="bg-[var(--surface-secondary)] font-bold">
                 <TableCell />
                 <TableCell>{tx('جمله شد', 'Total')}</TableCell>
                 <TableCell className="num">{formatCurrency(total)}</TableCell>
               </TableRow>
             </TableBody>
           </Table>
-      </div>
+      </SectionCard>
 
       <p className="text-sm leading-relaxed text-slate-500">
         {tx(
@@ -112,6 +126,6 @@ export default function ExpensesHubPage() {
 
       <ExpenseEntryDialog open={entryOpen} onClose={() => setEntryOpen(false)} />
       <ExpenseAccountDialog open={accountOpen} onClose={() => setAccountOpen(false)} />
-    </div>
+    </PageShell>
   );
 }

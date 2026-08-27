@@ -12,27 +12,28 @@ export type FlowStep = {
   active?: boolean;
 };
 
-/** Horizontal linked steps so users see قرارداد → پارتی → خرید → فاکتور → انبار together. */
 export function FlowLinks({ steps, className }: { steps: FlowStep[]; className?: string }) {
-  const { locale } = useI18n();
+  const { locale, tx } = useI18n();
   return (
     <nav
       className={cn(
-        'flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs',
+        'flex flex-wrap items-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--surface-secondary)] px-2.5 py-1.5 text-xs',
         className
       )}
-      aria-label="purchase flow"
+      aria-label={tx('مسیر عملیات', 'Process flow')}
     >
       {steps.map((s, i) => (
-        <span key={s.href + s.labelFa} className="inline-flex items-center gap-1">
-          {i > 0 ? <ChevronLeft className="h-3.5 w-3.5 text-slate-300" /> : null}
+        <span key={s.href + s.labelFa} className="inline-flex items-center gap-0.5">
+          {i > 0 ? (
+            <ChevronLeft className="h-3 w-3 text-[var(--text-muted)] opacity-60" />
+          ) : null}
           <Link
             href={s.href}
             className={cn(
-              'rounded-lg px-2.5 py-1 font-medium transition',
+              'rounded-lg px-2 py-1 font-medium transition',
               s.active
-                ? 'bg-teal-600 text-white'
-                : 'text-slate-600 hover:bg-white hover:text-teal-700'
+                ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                : 'text-[var(--text-muted)] hover:bg-[var(--card-bg)] hover:text-[var(--accent)]'
             )}
           >
             {locale === 'en' ? s.labelEn : s.labelFa}
@@ -43,11 +44,18 @@ export function FlowLinks({ steps, className }: { steps: FlowStep[]; className?:
   );
 }
 
+/** Normal / ad-hoc purchase only — contracts use Contract → Invoice → Payment */
 export const PURCHASE_FLOW_STEPS: FlowStep[] = [
+  { href: '/dashboard/purchases', labelFa: 'سفارش خرید', labelEn: 'Purchase order' },
+  { href: '/dashboard/purchases/company', labelFa: 'دریافت خرید', labelEn: 'Goods receipt' },
+  { href: '/dashboard/purchases/invoices', labelFa: 'بل خرید', labelEn: 'Purchase invoice' },
+  { href: '/dashboard/warehouses', labelFa: 'موجودی', labelEn: 'Inventory' },
+];
+
+export const CONTRACT_IMPORT_FLOW_STEPS: FlowStep[] = [
   { href: '/dashboard/contracts', labelFa: 'قرارداد', labelEn: 'Contract' },
   { href: '/dashboard/parties', labelFa: 'پارتی', labelEn: 'Party' },
-  { href: '/dashboard/purchases', labelFa: 'سفارش خرید', labelEn: 'Purchase order' },
-  { href: '/dashboard/purchases/company', labelFa: 'خریداری', labelEn: 'Company purchase' },
-  { href: '/dashboard/purchases/invoices', labelFa: 'فاکتور', labelEn: 'Invoice' },
-  { href: '/dashboard/warehouses', labelFa: 'انبار', labelEn: 'Warehouse' },
+  { href: '/dashboard/wagons', labelFa: 'واگن', labelEn: 'Wagon' },
+  { href: '/dashboard/wagons/unload', labelFa: 'تخلیه', labelEn: 'Unload' },
+  { href: '/dashboard/warehouses', labelFa: 'موجودی', labelEn: 'Stock' },
 ];

@@ -1,197 +1,304 @@
 'use client';
 
+import { useMemo, type ComponentType } from 'react';
+import Link from 'next/link';
 import {
-  Handshake,
-  Layers,
-  Scale,
-  Users,
-  Warehouse,
+  AlertTriangle,
+  Banknote,
+  CheckCircle2,
+  ClipboardList,
+  FileText,
+  Package,
+  Train,
+  Truck,
+  Wallet,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { ExchangeAccountsCard } from '@/components/dashboard/exchange-accounts-card';
-import {
-  MarketSpotCards,
-  MarketSpotHeroPanel,
-} from '@/components/dashboard/market-spot-cards';
-import { KpiCardStack } from '@/components/dashboard/kpi-card-stack';
-import { OpsModuleCard } from '@/components/dashboard/ops-module-card';
-import { Card, CardContent } from '@/components/ui/card';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
-import { useCompanyStore } from '@/lib/company-store';
-import { financialSummary } from '@/lib/demo-data';
-import { navModules } from '@/lib/navigation';
-import { formatCurrency } from '@/lib/utils';
-import { useI18n } from '@/lib/i18n/store';
-import { useAuthStore } from '@/lib/auth-store';
-import { canViewProfitLoss, usePermissionsStore } from '@/lib/permissions';
+import { MarketOverviewPanel } from '@/components/dashboard/market-overview';
+import { PageShell, QuickAccessGrid, SectionCard } from '@/components/design-system';
+import { resolveQuickAccess } from '@/lib/quick-access/catalog';
+import { matchesCompany, useCompanyStore } from '@/lib/company-store';
+import { summarizeExchangeBalances, type ContractRecord, type CustomerRecord, type ExchangeHouse } from '@/lib/demo-data';
+import { useOpsStore, type OpsRow } from '@/lib/ops-store';
+import { buildSmartAlerts } from '@/lib/smart-alerts';
+import { useI18n, useUiStore } from '@/lib/i18n/store';
+import { cn, formatCurrency, formatNumber } from '@/lib/utils';
+import type { PurchaseInvoice } from '@/lib/purchase-flow';
+import type { StockLot, WarehouseEntity } from '@/lib/stock-lots';
+import type { WagonEntity } from '@/lib/wagons';
 
-const opsModules = navModules.filter((m) => m.key !== 'dashboard');
+const EMPTY: OpsRow[] = [];
 
-const monthBars: Array<{ name: string; purchase: number; sales: number }> = [];
+type BankRow = {
+  id: number;
+  name: string;
+  bankName: string;
+  balance: number;
+  company: string;
+};
+
+function StatusCard({
+  icon: Icon,
+  title,
+  value,
+  helper,
+  tone,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  title: string;
+  value: string;
+  helper: string;
+  tone: 'blue' | 'teal' | 'amber';
+}) {
+  const tones = {
+    blue: 'bg-blue-50 text-blue-700',
+    teal: 'bg-teal-50 text-teal-700',
+    amber: 'bg-amber-50 text-amber-700',
+  };
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--card-bg)] p-4">
+      <div className="flex items-center gap-3">
+        <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', tones[tone])}>
+          <Icon className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-[var(--text-muted)]">{title}</p>
+          <p className="mt-0.5 text-xl font-bold num text-[var(--text-primary)]">{value}</p>
+        </div>
+      </div>
+      <p className="mt-2 text-[11px] text-[var(--text-muted)]">{helper}</p>
+    </div>
+  );
+}
 
 export default function DashboardPage() {
   const { company } = useCompanyStore();
-  const { t } = useI18n();
-  const role = useAuthStore((s) => s.role);
-  const profitLossRoles = usePermissionsStore((s) => s.profitLossRoles);
-  const pnlOk = canViewProfitLoss(role, profitLossRoles);
-  const fin = financialSummary[company];
-  const companyLabel =
-    company === 'turkmen' ? t('companyTurkmen') : t('companyArya');
+  const { tx, locale } = useI18n();
+  const showAlerts = useUiStore((s) => s.dashShowAlerts);
+  const quickAccessOrder = useUiStore((s) => s.quickAccessOrder);
+  const quickItems = useMemo(() => resolveQuickAccess(quickAccessOrder), [quickAccessOrder]);
 
-  const kpiCards = [
-    {
-      title: t('kpiCustomers'),
-      value: '0',
-      change: '۰',
-      up: true,
-      icon: Users,
-      accent: 'bg-gradient-to-br from-violet-600 via-violet-700 to-violet-950 border-violet-900/35',
-      indicator: 'bg-violet-600',
-    },
-    {
-      title: t('kpiInventory'),
-      value: formatCurrency(fin.inventoryValue),
-      change: '۰',
-      up: true,
-      icon: Warehouse,
-      accent: 'bg-gradient-to-br from-teal-600 via-teal-700 to-teal-950 border-teal-900/35',
-      indicator: 'bg-teal-600',
-    },
-    {
-      title: t('colCashBalance'),
-      value: formatCurrency(fin.customerBalance),
-      change: '۰',
-      up: true,
-      icon: Handshake,
-      accent: 'bg-gradient-to-br from-sky-600 via-sky-700 to-sky-950 border-sky-900/35',
-      indicator: 'bg-sky-600',
-    },
-    {
-      title: t('txnCount'),
-      value: String(fin.txnCount),
-      change: '۰',
-      up: true,
-      icon: Layers,
-      accent: 'bg-gradient-to-br from-amber-600 via-amber-700 to-amber-950 border-amber-900/35',
-      indicator: 'bg-amber-600',
-    },
-    ...(pnlOk
-      ? [
-          {
-            title: t('pageProfitLoss'),
-            value: formatCurrency(fin.profitLoss),
-            change: '۰',
-            up: true,
-            icon: Scale,
-            accent: 'bg-gradient-to-br from-rose-600 via-rose-700 to-rose-950 border-rose-900/35',
-            indicator: 'bg-rose-600',
-          },
-        ]
-      : []),
-  ];
+  const houses = useOpsStore((s) => (s.lists.exchangeHouses ?? EMPTY) as unknown as ExchangeHouse[]);
+  const banks = useOpsStore((s) => (s.lists.banks ?? EMPTY) as unknown as BankRow[]);
+  const wagons = useOpsStore((s) => s.wagons);
+  const stockLots = useOpsStore((s) => s.stockLots);
+  const warehouses = useOpsStore((s) => s.warehouseEntities);
+  const customers = useOpsStore((s) => s.customers);
+  const contracts = useOpsStore((s) => s.lists.contracts ?? EMPTY);
+  const invoices = useOpsStore(
+    (s) => (s.lists.purchaseInvoices ?? EMPTY) as unknown as PurchaseInvoice[]
+  );
+  const saleOrders = useOpsStore((s) => s.saleOrders);
+  const saleDeliveries = useOpsStore((s) => s.saleDeliveries);
+  const businessTransactions = useOpsStore((s) => s.businessTransactions);
+  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const scopedBanks = useMemo(
+    () => banks.filter((item) => matchesCompany(item.company, company)),
+    [banks, company]
+  );
+  const scopedHouses = useMemo(
+    () => houses.filter((item) => matchesCompany(item.company, company)),
+    [houses, company]
+  );
+  const scopedWagons = useMemo(
+    () => wagons.filter((item) => matchesCompany(item.company, company)),
+    [wagons, company]
+  );
+  const scopedLots = useMemo(
+    () => stockLots.filter((item) => matchesCompany(item.company, company) && item.status === 'active'),
+    [stockLots, company]
+  );
+  const scopedContracts = useMemo(
+    () => (contracts as unknown as ContractRecord[]).filter((item) => matchesCompany(item.company, company)),
+    [contracts, company]
+  );
+  const scopedInvoices = useMemo(
+    () => invoices.filter((item) => matchesCompany(String((item as { company?: string }).company || company), company)),
+    [invoices, company]
+  );
+  const scopedSales = useMemo(
+    () => saleOrders.filter((item) => matchesCompany(item.company, company) && item.status !== 'cancelled'),
+    [saleOrders, company]
+  );
+  const scopedDeliveries = useMemo(
+    () => saleDeliveries.filter((item) => matchesCompany(item.company, company)),
+    [saleDeliveries, company]
+  );
+  const scopedCustomers = useMemo(() => customers as CustomerRecord[], [customers]);
+
+  const alerts = useMemo(
+    () =>
+      showAlerts
+        ? buildSmartAlerts({
+            contracts: scopedContracts,
+            wagons: scopedWagons as WagonEntity[],
+            invoices: scopedInvoices,
+            customers: scopedCustomers,
+            lots: scopedLots as StockLot[],
+            warehouses: warehouses as WarehouseEntity[],
+            today,
+          }).slice(0, 4)
+        : [],
+    [showAlerts, scopedContracts, scopedWagons, scopedInvoices, scopedCustomers, scopedLots, warehouses, today]
+  );
+
+  const exchangeSummary = summarizeExchangeBalances(scopedHouses);
+  const cashAvailable =
+    exchangeSummary.claimsOnExchangers +
+    scopedBanks.reduce((sum, bank) => sum + (Number(bank.balance) || 0), 0);
+  const stockValue = scopedLots.reduce(
+    (sum, lot) => sum + (Number(lot.qty) || 0) * (Number(lot.landedCostPerUnit ?? lot.unitPrice) || 0),
+    0
+  );
+  const lowRows = scopedLots
+    .filter((lot) => Number(lot.qty) > 0 && Number(lot.qty) < 10)
+    .slice(0, 3);
+  const zeroRows = scopedLots.filter((lot) => Number(lot.qty) <= 0).slice(0, 3);
+  const warningRows = [...zeroRows, ...lowRows].slice(0, 5);
+  const wagonsTransit = scopedWagons.filter((wagon) =>
+    ['in_transit', 'loaded', 'departed', 'border', 'transit'].includes(String(wagon.status || '').toLowerCase())
+  ).length;
+  const wagonsUnload = scopedWagons.filter((wagon) =>
+    ['arrived', 'at_port', 'ready_unload', 'unloading'].includes(String(wagon.status || '').toLowerCase())
+  ).length;
+  const openSales = scopedSales.filter((order) => order.status !== 'delivered').length;
+  const deliveredToday = scopedDeliveries.filter((delivery) => String(delivery.date || '').startsWith(today)).length;
+  const todayTxns = businessTransactions.filter(
+    (transaction) => transaction.transactionDate === today && matchesCompany(transaction.company, company)
+  );
+  const todayTxnAmount = todayTxns.reduce((sum, transaction) => sum + (Number(transaction.amount) || 0), 0);
 
   return (
-    <div className="space-y-10 animate-fade-in lg:space-y-12">
-      <section>
-        <div className="hidden overflow-hidden rounded-[28px] border border-emerald-100/80 bg-white lg:block">
-          <div className="grid min-h-[400px] lg:grid-cols-2 xl:min-h-[420px]">
-            <div className="flex min-h-[400px] flex-col px-8 py-8 xl:px-10">
-              <div className="shrink-0">
-                <h1 className="text-[28px] font-extrabold tracking-tight text-slate-900">
-                  {t('executiveDashboard')} — {companyLabel}
-                </h1>
-                <p className="mt-3 max-w-md text-sm leading-7 text-slate-500">
-                  {t('dashboardSubtitle')}
-                </p>
-                <div className="mt-5">
-                  <CompanySwitcher />
-                </div>
-              </div>
+    <PageShell className="space-y-4">
+      <MarketOverviewPanel />
 
-              <div className="mt-6 flex min-h-0 flex-1 flex-col">
-                <KpiCardStack items={kpiCards} variant="embedded" />
-              </div>
-            </div>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatusCard
+          icon={Wallet}
+          title={tx('نقدینگی در دسترس', 'Available cash')}
+          value={cashAvailable ? formatCurrency(cashAvailable) : '—'}
+          helper={tx('بانک و مطالبات صرافی', 'Banks and exchange claims')}
+          tone="blue"
+        />
+        <StatusCard
+          icon={Package}
+          title={tx('ارزش موجودی', 'Inventory value')}
+          value={stockValue ? formatCurrency(stockValue) : '—'}
+          helper={`${scopedLots.length} ${tx('Lot فعال', 'active lots')}`}
+          tone="teal"
+        />
+        <StatusCard
+          icon={Train}
+          title={tx('واگن در مسیر', 'Wagons in transit')}
+          value={String(wagonsTransit)}
+          helper={`${wagonsUnload} ${tx('نیاز به تخلیه', 'awaiting unload')}`}
+          tone="amber"
+        />
+        <StatusCard
+          icon={Banknote}
+          title={tx('تراکنش امروز', "Today's transactions")}
+          value={String(todayTxns.length)}
+          helper={todayTxnAmount ? formatCurrency(todayTxnAmount) : tx('تراکنشی ثبت نشده', 'No transactions recorded')}
+          tone="blue"
+        />
+      </section>
 
-            <div className="relative min-h-[400px] overflow-hidden xl:min-h-[420px]">
-              <MarketSpotHeroPanel />
+      <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <SectionCard title={tx('دسترسی سریع عملیات', 'Quick operations')}>
+          <QuickAccessGrid items={quickItems} columns={8} />
+        </SectionCard>
+        <SectionCard title={tx('هشدار موجودی', 'Inventory warning')}>
+          {warningRows.length ? (
+            <ul className="divide-y divide-[var(--border)]">
+              {warningRows.map((lot) => {
+                const empty = Number(lot.qty) <= 0;
+                return (
+                  <li key={lot.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-[var(--text-primary)]">
+                        {lot.productName || lot.productCode || '—'}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">{lot.productCode || '—'}</p>
+                    </div>
+                    <span className={cn('text-xs font-semibold num', empty ? 'text-rose-600' : 'text-amber-700')}>
+                      {formatNumber(Number(lot.qty) || 0, 2)} {lot.unit || tx('تن', 'ton')}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="flex items-center gap-3 py-5 text-sm text-emerald-700">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50">
+                <CheckCircle2 className="h-4 w-4" />
+              </span>
+              {tx('موجودی همه اقلام عادی است', 'All inventory levels are normal')}
             </div>
+          )}
+        </SectionCard>
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+        <SectionCard title={tx('وضعیت امروز', "Today's status")}>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <StatusCard
+              icon={Truck}
+              title={tx('تحویل امروز', 'Delivered today')}
+              value={String(deliveredToday)}
+              helper={tx('از فروش و تحویل', 'From sales deliveries')}
+              tone="teal"
+            />
+            <StatusCard
+              icon={ClipboardList}
+              title={tx('فروش باز', 'Open sales')}
+              value={String(openSales)}
+              helper={tx('سفارش در جریان', 'Orders in progress')}
+              tone="blue"
+            />
+            <StatusCard
+              icon={FileText}
+              title={tx('قراردادها', 'Contracts')}
+              value={String(scopedContracts.length)}
+              helper={tx('در دفتر جاری', 'In the current book')}
+              tone="amber"
+            />
           </div>
-        </div>
+        </SectionCard>
 
-        <div className="lg:hidden">
-          <KpiCardStack items={kpiCards} />
-        </div>
+        <SectionCard
+          title={tx('اعلان‌ها و هشدارها', 'Notifications & alerts')}
+          action={
+            <Link href="/dashboard/notifications" className="text-xs font-semibold text-[var(--accent)]">
+              {tx('مشاهده همه', 'View all')}
+            </Link>
+          }
+        >
+          {alerts.length ? (
+            <ul className="divide-y divide-[var(--border)]">
+              {alerts.map((alert) => (
+                <li key={alert.id} className="py-2.5 first:pt-0 last:pb-0">
+                  <Link href={alert.href || '/dashboard/notifications'} className="flex items-start gap-2.5">
+                    <AlertTriangle
+                      className={cn(
+                        'mt-0.5 h-4 w-4 shrink-0',
+                        alert.severity === 'critical' ? 'text-rose-500' : 'text-amber-500'
+                      )}
+                    />
+                    <span className="text-xs leading-5 text-[var(--text-secondary)]">
+                      {locale === 'en' ? alert.en : alert.fa}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="flex items-center gap-2 py-5 text-sm text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" />
+              {tx('هشدار فعالی نیست', 'No active alerts')}
+            </p>
+          )}
+        </SectionCard>
       </section>
-
-      <section>
-        <MarketSpotCards />
-      </section>
-
-      <section>
-        <ExchangeAccountsCard />
-      </section>
-
-      <section className="hidden lg:block">
-        <div className="mb-5">
-          <h2 className="text-lg font-extrabold text-slate-900">{t('enterModules')}</h2>
-        </div>
-
-        <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {opsModules.map((mod) => (
-            <OpsModuleCard key={mod.key} mod={mod} />
-          ))}
-        </div>
-      </section>
-
-      <section className="space-y-5">
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900">{t('salesTrend')}</h2>
-          <p className="mt-1 text-sm text-slate-500">{t('chartEmpty')}</p>
-        </div>
-
-        <Card className="rounded-2xl border-slate-200 shadow-none">
-          <CardContent className="p-5">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-slate-900">{t('salesTrend')}</p>
-              <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1.5">
-                  <i className="h-2 w-2 rounded-full bg-teal-500" /> {t('qaSale')}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <i className="h-2 w-2 rounded-full bg-slate-700" /> {t('qaPurchase')}
-                </span>
-              </div>
-            </div>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthBars} barGap={4}>
-                  <CartesianGrid stroke="#f1f5f9" vertical={false} />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fontSize: 11, fill: '#94a3b8' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis hide />
-                  <Tooltip />
-                  <Bar dataKey="sales" fill="#14b8a6" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="purchase" fill="#334155" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-    </div>
+    </PageShell>
   );
 }

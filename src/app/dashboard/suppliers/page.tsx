@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Building2, Globe2, Phone, Plus, Search, Wallet, Boxes } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -23,25 +23,45 @@ import { TableEmpty } from '@/components/shared/table-empty';
 import { Dialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { emptyGoods, type SupplierRecord } from '@/lib/demo-data';
+import { useCompanyStore } from '@/lib/company-store';
 import { useOpsStore } from '@/lib/ops-store';
 import { supplierGoodsValue } from '@/lib/supplier-goods';
 import { useI18n } from '@/lib/i18n/store';
 import { balanceClass, cn, formatCurrency } from '@/lib/utils';
 import Link from 'next/link';
+import { createSupplier, fetchSuppliers, archiveSupplier } from '@/lib/api/master-data-client';
+import { pgSupplierToRecord } from '@/lib/master-data-mappers';
+import { SERVER_UNAVAILABLE_MSG } from '@/lib/runtime-flags';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 export default function SuppliersPage() {
   const { t } = useI18n();
+  const { company } = useCompanyStore();
   const searchParams = useSearchParams();
   const rows = useOpsStore((s) => s.suppliers);
+  const cacheSuppliersFromApi = useOpsStore((s) => s.cacheSuppliersFromApi);
   const setSuppliers = useOpsStore((s) => s.setSuppliers);
   const purchases = useOpsStore((s) => s.companyPurchases);
   const [query, setQuery] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
+  const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState({ name: '', code: '', country: '', phone: '' });
 
+  const reloadSuppliers = useCallback(async (search?: string) => {
+    const res = await fetchSuppliers({
+      companyKey: company,
+      pageSize: 100,
+      search: search || undefined,
+    });
+    if (res.ok) cacheSuppliersFromApi(res.data.items);
+  }, [company, cacheSuppliersFromApi]);
+
   useEffect(() => {
-    if (searchParams.get('new') === '1') setCreateOpen(true);
-  }, [searchParams]);
+    const t = window.setTimeout(() => {
+      void reloadSuppliers(query.trim() || undefined);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [query, reloadSuppliers]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -59,7 +79,7 @@ export default function SuppliersPage() {
   const payable = filtered.filter((r) => r.cashBalance < 0).length;
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <PageHeader
         title={t('suppliersTitle')}
         description={t('suppliersDesc')}
@@ -104,9 +124,9 @@ export default function SuppliersPage() {
         ].map((k) => {
           const Icon = k.icon;
           return (
-            <Card key={k.label} className="rounded-[22px] border-slate-100 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
-              <CardContent className="flex items-center gap-3 p-4">
-                <span className={cn('flex h-11 w-11 items-center justify-center rounded-2xl', k.tone)}>
+            <Card key={k.label} className="rounded-xl border-[var(--border)] bg-[var(--surface-primary)] shadow-none">
+              <CardContent className="flex items-center gap-3 px-3 py-2.5">
+                <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', k.tone)}>
                   <Icon className="h-5 w-5" strokeWidth={1.7} />
                 </span>
                 <div className="min-w-0">
@@ -121,23 +141,22 @@ export default function SuppliersPage() {
         })}
       </div>
 
-      <Card className="overflow-hidden rounded-[22px] border-slate-100 shadow-[0_8px_30px_rgba(15,23,42,0.045)]">
-        <CardHeader className="flex-col gap-3 space-y-0 border-b border-slate-100 bg-slate-50/40 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="text-base">{t('suppliersListTitle')}</CardTitle>
-            <p className="mt-0.5 text-xs text-slate-500">{t('suppliersDesc')}</p>
-          </div>
-          <div className="relative w-full sm:w-72">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+        <TableToolbar
+          title={t('suppliersListTitle')}
+          count={filtered.length}
+          search={<div className="relative w-full sm:w-72">
             <Search className="absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               placeholder={t('searchPlaceholder')}
-              className="h-10 rounded-xl border-slate-200 bg-white pe-9"
+              className="h-10 rounded-xl border-[var(--border)] bg-[var(--surface-primary)] pe-9"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-          </div>
-        </CardHeader>
-        <CardContent className="px-0 pb-4 lg:pb-0">
+          </div>}
+        />
+        </div>
           <ResponsiveData
             table={
               <div className="table-scroll">
@@ -149,20 +168,19 @@ export default function SuppliersPage() {
                       <TableHead>{t('colContact')}</TableHead>
                       <TableHead>{t('colStatus')}</TableHead>
                       <TableHead>{t('colCashBalance')}</TableHead>
-                      <TableHead>{t('colGoodsBalance')}</TableHead>
                       <TableHead>{t('colLastTxn')}</TableHead>
                       <TableHead className="text-center">{t('colActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filtered.length === 0 ? (
-                      <TableEmpty colSpan={8} message={t('noSuppliers')} />
+                      <TableEmpty colSpan={7} message={t('noSuppliers')} />
                     ) : null}
                     {filtered.map((s) => (
                       <TableRow key={s.id}>
                         <TableCell>
                           <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-amber-600 text-sm font-bold text-white shadow-sm shadow-orange-200">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-orange-50 text-sm font-bold text-orange-700">
                               {s.name.slice(0, 1)}
                             </div>
                             <div>
@@ -187,9 +205,6 @@ export default function SuppliersPage() {
                         </TableCell>
                         <TableCell className={`num font-semibold ${balanceClass(s.cashBalance)}`}>
                           {formatCurrency(s.cashBalance)}
-                        </TableCell>
-                        <TableCell className="num">
-                          {formatCurrency(supplierGoodsValue(s.id, purchases))}
                         </TableCell>
                         <TableCell className="num">{s.lastTxn}</TableCell>
                         <TableCell>
@@ -253,17 +268,13 @@ export default function SuppliersPage() {
                       </Badge>
                     }
                     metrics={[
-                      {
-                        label: t('colCashBalance'),
-                        value: (
+                      { label: t('colCashBalance'), value: (
                           <span className={balanceClass(s.cashBalance)}>
                             {formatCurrency(s.cashBalance)}
                           </span>
-                        ),
-                      },
+                        ) },
                       { label: t('colCountry'), value: s.country },
                       { label: t('colLastTxn'), value: s.lastTxn },
-                      { label: t('colGoodsBalance'), value: formatCurrency(supplierGoodsValue(s.id, purchases)) },
                     ]}
                     extra={<ExtraRow label={t('colContact')} value={s.phone || '—'} />}
                     footer={
@@ -312,8 +323,7 @@ export default function SuppliersPage() {
               )
             }
           />
-        </CardContent>
-      </Card>
+      </SectionCard>
 
       <Dialog
         open={createOpen}
@@ -326,23 +336,25 @@ export default function SuppliersPage() {
               {t('cancel')}
             </Button>
             <Button
-              onClick={() => {
-                const id = rows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
-                setSuppliers([
-                  {
-                    id,
-                    code: draft.code || `SUP-${String(id).padStart(3, '0')}`,
-                    name: draft.name,
-                    country: draft.country || 'افغانستان',
-                    phone: draft.phone,
-                    cashBalance: 0,
-                    lastTxn: '-',
-                    goods: emptyGoods(),
-                  } as SupplierRecord,
-                  ...rows,
-                ]);
+              disabled={busy || !draft.name.trim()}
+              onClick={async () => {
+                setBusy(true);
+                const res = await createSupplier({
+                  companyKey: company,
+                  name: draft.name.trim(),
+                  code: draft.code.trim() || undefined,
+                  country: draft.country || 'افغانستان',
+                  phone: draft.phone.trim(),
+                });
+                setBusy(false);
+                if (!res.ok) {
+                  window.alert(res.error || SERVER_UNAVAILABLE_MSG);
+                  return;
+                }
+                cacheSuppliersFromApi([res.data.item]);
                 setCreateOpen(false);
                 setDraft({ name: '', code: '', country: '', phone: '' });
+                void reloadSuppliers();
               }}
             >
               {t('save')}
@@ -369,6 +381,6 @@ export default function SuppliersPage() {
           </div>
         </div>
       </Dialog>
-    </div>
+    </PageShell>
   );
 }

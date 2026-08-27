@@ -1,22 +1,43 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Dialog } from '@/components/ui/dialog';
+import { SearchableSelect } from '@/components/shared/searchable-select';
+import { PreferredDateInput } from '@/components/shared/preferred-date-input';
+import { CompanyScopeNotice } from '@/components/shared/company-scope-notice';
 import { useI18n } from '@/lib/i18n/store';
+import { cn } from '@/lib/utils';
 
 export type CompactField = {
   key: string;
   label: string;
-  type?: 'text' | 'number' | 'select' | 'date' | 'checkbox';
+  type?: 'text' | 'number' | 'select' | 'date' | 'checkbox' | 'readonly';
   required?: boolean;
   options?: { value: string; label: string }[];
   placeholder?: string;
   dir?: 'ltr' | 'rtl';
+  /** Unit / currency suffix shown beside number inputs */
+  suffix?: string;
+  /** Force searchable even under 10 options */
+  searchable?: boolean;
+  /** When true, field spans full width */
+  fullWidth?: boolean;
+  min?: number;
+  max?: number;
+  step?: string;
+  helper?: string;
 };
+
+function initialValues(fields: CompactField[], initial?: Record<string, string>) {
+  const values: Record<string, string> = {};
+  for (const field of fields) {
+    values[field.key] = initial?.[field.key] ?? field.options?.[0]?.value ?? '';
+  }
+  return values;
+}
 
 export function CompactFormDialog({
   open,
@@ -28,6 +49,8 @@ export function CompactFormDialog({
   submitLabel,
   onSubmit,
   size = 'md',
+  onFieldChange,
+  columns = 1,
 }: {
   open: boolean;
   onClose: () => void;
@@ -38,27 +61,46 @@ export function CompactFormDialog({
   submitLabel?: string;
   onSubmit: (values: Record<string, string>) => void;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  /** Called when a field changes — useful for product→unit autofill */
+  onFieldChange?: (key: string, value: string, all: Record<string, string>) => Record<string, string> | void;
+  /** 1 = single column (preferred for finance forms) */
+  columns?: 1 | 2;
 }) {
   const { t } = useI18n();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    open ? initialValues(fields, initial) : {}
+  );
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setValues(initialValues(fields, initial));
+  }
 
-  useEffect(() => {
-    if (!open) return;
-    const next: Record<string, string> = {};
-    for (const f of fields) {
-      next[f.key] = initial?.[f.key] ?? f.options?.[0]?.value ?? '';
-    }
-    setValues(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  const setField = (key: string, value: string) => {
+    setValues((prev) => {
+      const next = { ...prev, [key]: value };
+      const patched = onFieldChange?.(key, value, next);
+      return patched ? { ...next, ...patched } : next;
+    });
+  };
 
   const save = () => {
     for (const f of fields) {
+      if (f.type === 'readonly') continue;
       if (f.required && !String(values[f.key] ?? '').trim()) return;
+      if (f.type === 'number') {
+        const n = Number(values[f.key]);
+        if (Number.isFinite(n)) {
+          if (f.min != null && n < f.min) return;
+          if (f.max != null && n > f.max) return;
+        }
+      }
     }
     onSubmit(values);
     onClose();
   };
+
+  const fieldList = useMemo(() => fields, [fields]);
 
   return (
     <Dialog
@@ -78,51 +120,74 @@ export function CompactFormDialog({
         </>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        {fields.map((f) => (
-          <div key={f.key} className={fields.length === 1 ? 'sm:col-span-2' : undefined}>
-            <Label>
-              {f.label}
-              {f.required ? <span className="mx-1 text-red-500">*</span> : null}
-            </Label>
-            {f.type === 'select' ? (
-              <Select
-                value={values[f.key] ?? ''}
-                onChange={(e) => setValues((p) => ({ ...p, [f.key]: e.target.value }))}
-              >
-                {(f.options ?? []).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
-            ) : f.type === 'checkbox' ? (
-              <label className="mt-1 flex h-10 items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-teal-700"
-                  checked={values[f.key] === '1'}
-                  onChange={(e) =>
-                    setValues((p) => ({ ...p, [f.key]: e.target.checked ? '1' : '' }))
-                  }
+      <CompanyScopeNotice className="mb-4" showSwitcher={false} />
+      <div className={cn('grid gap-3', columns === 2 && 'sm:grid-cols-2')}>
+        {fieldList.map((f) => {
+          const span =
+            columns === 2 && (f.fullWidth || fieldList.length === 1) ? 'sm:col-span-2' : undefined;
+          return (
+            <div key={f.key} className={span}>
+              <Label>
+                {f.label}
+                {f.required ? <span className="mx-1 text-red-500">*</span> : null}
+              </Label>
+              {f.type === 'select' ? (
+                <SearchableSelect
+                  value={values[f.key] ?? ''}
+                  onChange={(v) => setField(f.key, v)}
+                  options={f.options ?? []}
+                  searchThreshold={f.searchable ? 0 : 10}
+                  placeholder={f.placeholder}
                 />
-                {f.placeholder || f.label}
-              </label>
-            ) : (
-              <Input
-                required={f.required}
-                type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
-                value={values[f.key] ?? ''}
-                onChange={(e) => setValues((p) => ({ ...p, [f.key]: e.target.value }))}
-                placeholder={f.placeholder}
-                dir={f.dir ?? (f.type === 'number' || f.type === 'date' ? 'ltr' : undefined)}
-                className={
-                  f.type === 'number' || f.type === 'date' || f.dir === 'ltr' ? 'text-left' : undefined
-                }
-              />
-            )}
-          </div>
-        ))}
+              ) : f.type === 'checkbox' ? (
+                <label className="mt-1 flex h-10 items-center gap-2 text-sm text-[var(--text-secondary)]">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded-[calc(var(--radius-control)/2)] accent-[var(--accent)]"
+                    checked={values[f.key] === '1'}
+                    onChange={(e) => setField(f.key, e.target.checked ? '1' : '')}
+                  />
+                  {f.placeholder || f.label}
+                </label>
+              ) : f.type === 'readonly' ? (
+                <div className="mt-1 flex h-10 items-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-secondary)] px-3 text-sm tabular-nums text-[var(--text-secondary)]">
+                  {values[f.key] || '—'}
+                  {f.suffix ? <span className="ms-2 text-xs text-[var(--text-muted)]">{f.suffix}</span> : null}
+                </div>
+              ) : f.type === 'date' ? (
+                <PreferredDateInput
+                  value={values[f.key] ?? ''}
+                  onChange={(iso) => setField(f.key, iso)}
+                />
+              ) : (
+                <div className="relative">
+                  <Input
+                    required={f.required}
+                    type={f.type === 'number' ? 'number' : 'text'}
+                    value={values[f.key] ?? ''}
+                    onChange={(e) => setField(f.key, e.target.value)}
+                    placeholder={f.placeholder}
+                    min={f.min}
+                    max={f.max}
+                    step={f.step ?? (f.type === 'number' ? 'any' : undefined)}
+                    dir={f.dir ?? (f.type === 'number' || f.dir === 'ltr' ? 'ltr' : undefined)}
+                    className={cn(
+                      f.type === 'number' || f.dir === 'ltr' ? 'text-left' : undefined,
+                      f.suffix ? 'pe-14' : undefined
+                    )}
+                    inputMode={f.type === 'number' ? 'decimal' : undefined}
+                  />
+                  {f.suffix ? (
+                    <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-[var(--text-muted)]">
+                      {f.suffix}
+                    </span>
+                  ) : null}
+                </div>
+              )}
+              {f.helper ? <p className="mt-1 text-[11px] text-[var(--text-muted)]">{f.helper}</p> : null}
+            </div>
+          );
+        })}
       </div>
     </Dialog>
   );

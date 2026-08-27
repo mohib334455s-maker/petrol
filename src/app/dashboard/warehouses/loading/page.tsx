@@ -6,7 +6,6 @@ import { ArrowDownToLine, ArrowUpFromLine, Plus, Warehouse } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/page-header';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import { useCompanyFormOptions } from '@/lib/use-company-form';
@@ -97,11 +96,11 @@ export default function LoadingUnloadPage() {
           'ثبت بارگیری/تخلیه در روزنامچه با اتصال به ذخیره — و دسترسی سریع به حواله فروش',
           'Post loading/unload to the day book linked to storage — plus quick access to sales deliveries'
         )}
-        actions={<CompanySwitcher />}
+        actions={null}
       />
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card className="rounded-[24px] border-emerald-100 shadow-none">
+        <Card className="rounded-xl border-emerald-100 shadow-none">
           <CardContent className="space-y-4 p-6">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
               <ArrowUpFromLine className="h-6 w-6" />
@@ -119,7 +118,7 @@ export default function LoadingUnloadPage() {
             </Button>
           </CardContent>
         </Card>
-        <Card className="rounded-[24px] border-sky-100 shadow-none">
+        <Card className="rounded-xl border-sky-100 shadow-none">
           <CardContent className="space-y-4 p-6">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-700">
               <ArrowDownToLine className="h-6 w-6" />
@@ -168,7 +167,7 @@ export default function LoadingUnloadPage() {
               {recent.map((r) => (
                 <li
                   key={r.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] px-3 py-2"
                 >
                   <span>
                     <span className="font-semibold">

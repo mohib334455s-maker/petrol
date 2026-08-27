@@ -1,5 +1,5 @@
 import { db } from './index';
-import { users, companies, currencies, products, expenseBooks } from './schema';
+import { users, companies, currencies, products, expenseBooks, warehouses } from './schema';
 import { hashPassword } from '@/lib/auth';
 
 async function seed() {
@@ -19,25 +19,52 @@ async function seed() {
 
     console.log('✅ Admin user created');
 
-    // Create default companies
+    // Create default companies (Arya / Turkmen — align with companyIdForKey defaults)
     await db.insert(companies).values([
       {
-        name: 'شرکت بازرگانی پارس',
-        nameEn: 'Pars Trading Company',
-        taxId: 'TAX-001',
-        registrationNumber: 'REG-001',
+        key: 'arya',
+        name: 'آزیا آریا لمتید',
+        nameEn: 'Azya Aria LTD',
+        taxId: 'TAX-ARYA',
+        registrationNumber: 'REG-ARYA',
         isActive: true,
       },
       {
-        name: 'شرکت نفت خلیج',
-        nameEn: 'Gulf Oil Company',
-        taxId: 'TAX-002',
-        registrationNumber: 'REG-002',
+        key: 'turkmen',
+        name: 'ترکمن پترولیم',
+        nameEn: 'Turkmen Petroleum',
+        taxId: 'TAX-TURKMEN',
+        registrationNumber: 'REG-TURKMEN',
         isActive: true,
       },
     ]).onConflictDoNothing();
 
     console.log('✅ Companies created');
+
+    await db.insert(warehouses).values([
+      {
+        companyId: 1,
+        code: 'WH-MAIN',
+        name: 'گدام اصلی آria',
+        location: 'Herat',
+        type: 'warehouse',
+        unit: 'ton',
+        capacity: '50000',
+        isActive: true,
+      },
+      {
+        companyId: 2,
+        code: 'WH-TKM',
+        name: 'گدام ترکمن',
+        location: 'Ashgabat',
+        type: 'warehouse',
+        unit: 'ton',
+        capacity: '30000',
+        isActive: true,
+      },
+    ]).onConflictDoNothing();
+
+    console.log('✅ Warehouses created');
 
     // Create currencies
     await db.insert(currencies).values([

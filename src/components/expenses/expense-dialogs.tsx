@@ -15,6 +15,28 @@ import { isContractOpenForExpenses, isPartyOpenForExpenses } from '@/lib/permiss
 import type { OpsRow } from '@/lib/ops-store';
 
 const EMPTY_ROWS: OpsRow[] = [];
+const GOODS_EXPENSE_TYPE_EN: Record<(typeof GOODS_EXPENSE_TYPES)[number], string> = {
+  'ترانسپورت داخلی': 'Domestic transport',
+  'ترانسپورت خارجی': 'International transport',
+  محصولی: 'Customs duty',
+  'محصولی و لیتری': 'Customs and per-liter duty',
+  'خاک پولی': 'Road toll',
+  'مصارف متفرقه': 'Miscellaneous expenses',
+  'راه‌آهن': 'Railway',
+  'کرایه موتر': 'Truck hire',
+  گمرک: 'Customs',
+  تلکس: 'Telex',
+  'خدمات مواد نفتی': 'Petroleum services',
+  لابراتوار: 'Laboratory',
+  'جریمه توقف': 'Demurrage',
+  'خدمات بندری': 'Port services',
+  ذخیره: 'Storage',
+  'کمیسیون لیتری': 'Per-liter commission',
+  'حق‌الوزن': 'Weighing fee',
+  'مصارف دولتی': 'Government fees',
+  'مصارف قرارداد': 'Contract expenses',
+  'مصارف دفتر': 'Office expenses',
+};
 
 export function ExpenseEntryDialog({
   open,
@@ -27,23 +49,43 @@ export function ExpenseEntryDialog({
   defaultBook?: ExpenseBookCode;
   defaultAccountId?: number;
 }) {
-  const { tx } = useI18n();
+  const { tx, locale } = useI18n();
   const addExpenseEntry = useOpsStore((s) => s.addExpenseEntry);
   const accounts = useOpsStore((s) => s.expenseAccounts);
   const contracts = useOpsStore((s) => s.contracts);
   const parties = useOpsStore((s) => s.lists.parties ?? EMPTY_ROWS);
   const [book] = useState<ExpenseBookCode>(defaultBook ?? 'misc');
 
-  const bookOptions = EXPENSE_BOOKS.map((b) => ({ value: b.code, label: b.fa }));
+  const openContractIds = useMemo(
+    () =>
+      new Set(
+        contracts.filter((c) => isContractOpenForExpenses(c.status)).map((c) => c.id)
+      ),
+    [contracts]
+  );
+  const bookOptions = EXPENSE_BOOKS.map((b) => ({
+    value: b.code,
+    label: locale === 'en' ? b.en : b.fa,
+  }));
   const accountOptions = [
     { value: '', label: tx('بدون حساب اختصاصی', 'No dedicated account') },
-    ...accounts.map((a) => ({ value: String(a.id), label: `${a.name}${a.code ? ` (${a.code})` : ''}` })),
+    ...accounts
+      .filter((a) => !a.contractId || openContractIds.has(a.contractId))
+      .map((a) => ({ value: String(a.id), label: `${a.name}${a.code ? ` (${a.code})` : ''}` })),
   ];
-  const typeOptions = GOODS_EXPENSE_TYPES.map((t) => ({ value: t, label: t }));
+  const typeOptions = GOODS_EXPENSE_TYPES.map((type) => ({
+    value: type,
+    label: tx(type, GOODS_EXPENSE_TYPE_EN[type]),
+  }));
+
   const partyOptions = [
     { value: '', label: tx('بدون پارتی', 'No party') },
     ...parties
-      .filter((p) => isPartyOpenForExpenses(String(p.status || 'active')))
+      .filter((p) => {
+        if (!isPartyOpenForExpenses(String(p.status || 'active'))) return false;
+        const cid = Number(p.contractId || 0);
+        return !cid || openContractIds.has(cid);
+      })
       .map((p) => ({
         value: String(p.id),
         label: String(p.number || p.partyNumber || p.id),
@@ -56,8 +98,7 @@ export function ExpenseEntryDialog({
       .map((c) => ({ value: String(c.id), label: c.number })),
   ];
 
-  const fields = useMemo(
-    () => [
+  const fields = [
       { key: 'book', label: tx('دفتر مصرف', 'Expense book'), type: 'select' as const, required: true, options: bookOptions },
       {
         key: 'accountId',
@@ -89,9 +130,7 @@ export function ExpenseEntryDialog({
           { value: 'turkmen', label: 'ترکمن' },
         ],
       },
-    ],
-    [accountOptions, bookOptions, contractOptions, partyOptions, tx, typeOptions]
-  );
+  ];
 
   return (
     <CompactFormDialog

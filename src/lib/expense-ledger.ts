@@ -64,6 +64,9 @@ export type ExpenseAccount = {
   contractNumber: string;
   partyId?: number;
   partyNumber: string;
+  wagonId?: number;
+  wagonNumber?: string;
+  warehouseId?: number;
   company: CompanyKey;
   notes: string;
 };
@@ -82,6 +85,10 @@ export type ExpenseEntry = {
   partyLabel: string;
   partyId?: number;
   contractId?: number;
+  wagonId?: number;
+  warehouseId?: number;
+  /** Allocation scope: contract | party | wagon | arrival | warehouse | company */
+  allocateTo?: 'contract' | 'party' | 'wagon' | 'arrival' | 'warehouse' | 'company';
   expenseType: string;
   taken: number;
   given: number;
@@ -90,6 +97,19 @@ export type ExpenseEntry = {
   notes: string;
   company: CompanyKey;
 };
+
+export const OPS_EXPENSE_TYPES = [
+  'حمل',
+  'گمرک',
+  'تخلیه',
+  'ترانزیت',
+  'توقف واگن',
+  'حق‌العمل',
+  'اسناد',
+  'بانک',
+  'صرافی',
+  'Other',
+] as const;
 
 export function bookByCode(code: string): ExpenseBook | undefined {
   return EXPENSE_BOOKS.find((b) => b.code === code);

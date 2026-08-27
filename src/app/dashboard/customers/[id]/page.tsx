@@ -5,17 +5,11 @@ import Link from 'next/link';
 import {
   ArrowRight,
   FileText,
-  Phone,
-  Printer,
   Plus,
   Wallet,
   Boxes,
-  BadgeCheck,
-  Activity,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -25,749 +19,803 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ExportButtons } from '@/components/shared/export-buttons';
-import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
-import { matchesCompany, useCompanyStore, COMPANY_LABELS } from '@/lib/company-store';
-import { customerTxnLabels } from '@/lib/customer-ledger';
-import { products } from '@/lib/demo-data';
-import { useOpsStore } from '@/lib/ops-store';
-import { CustomerResaleDialog, CustomerSaleDialog } from '@/components/customers/customer-trade-dialogs';
-import { RelatedJournal } from '@/components/journal/related-journal';
-import { BrandDocumentHeader, CompanyLogo } from '@/components/brand/company-logo';
-import {
-  customerDebtBreakdown,
-  resolveCustomerBalances,
-} from '@/lib/customer-balances';
-import { exportToPdf } from '@/lib/export';
-import { todayIso } from '@/lib/purchase-flow';
 import { Dialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import { ExportButtons } from '@/components/shared/export-buttons';
+import { TableEmpty } from '@/components/shared/table-empty';
+import { DetailHero } from '@/components/design-system';
+import { MetricStrip } from '@/components/ops/ops-ui';
+import {
+  CustomerResaleDialog,
+  CustomerSaleDialog,
+} from '@/components/customers/customer-trade-dialogs';
+import { matchesCompany, useCompanyStore, COMPANY_LABELS } from '@/lib/company-store';
+import { useOpsStore } from '@/lib/ops-store';
+import { useBusinessRulesStore } from '@/lib/business-rules';
+import {
+  buildCashLedger,
+  buildCustomerOverview,
+  buildGoodsLedger,
+  buildGoodsPositions,
+  buildStatement,
+  buildTimeline,
+  openFinancialReceivables,
+} from '@/lib/customer-360';
+import { exportToPdf } from '@/lib/export';
+import { todayIso } from '@/lib/purchase-flow';
+import { paymentSourceOptions } from '@/lib/catalog-master';
+import { SearchableSelect } from '@/components/shared/searchable-select';
+import { formatCurrency, formatNumber } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n/store';
 import type { CompanyKey } from '@/lib/demo-data';
-import { balanceClass, cn, formatCurrency, formatNumber } from '@/lib/utils';
+import type { BrandCompany } from '@/lib/brand';
 
-const txnBadgeVariant = (txnType: string) => {
-  if (txnType === 'takeback') return 'warning' as const;
-  if (txnType === 'resale') return 'info' as const;
-  if (txnType === 'purchase') return 'success' as const;
-  return 'muted' as const;
-};
-
-export default function CustomerLedgerPage({
+export default function CustomerDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
   const customerId = Number(id);
+  const { tx, locale } = useI18n();
   const { company } = useCompanyStore();
+  const recognition = useBusinessRulesStore((s) => s.receivableRecognition);
   const customer = useOpsStore((s) => s.customers.find((c) => c.id === customerId));
-  const ledgers = useOpsStore((s) => s.customerLedgers);
-  const customerLots = useOpsStore((s) => s.customerGoodsLots);
-  const resales = useOpsStore((s) => s.goodsResales);
-  const recordCustomerCashTxn = useOpsStore((s) => s.recordCustomerCashTxn);
-  const ledger = (ledgers[customerId] ?? []).filter((r) =>
-    matchesCompany(r.company, company)
-  );
+  const saleOrders = useOpsStore((s) => s.saleOrders);
+  const saleDeliveries = useOpsStore((s) => s.saleDeliveries);
+  const salesInvoices = useOpsStore((s) => s.salesInvoices);
+  const customerGoodsLots = useOpsStore((s) => s.customerGoodsLots);
+  const goodsResales = useOpsStore((s) => s.goodsResales);
+  const businessTransactions = useOpsStore((s) => s.businessTransactions);
+  const customers = useOpsStore((s) => s.customers);
+  const createBusinessTransaction = useOpsStore((s) => s.createBusinessTransaction);
+
   const [saleOpen, setSaleOpen] = useState(false);
   const [resaleOpen, setResaleOpen] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
-  const [receiptDraft, setReceiptDraft] = useState({ amount: '', notes: '', company: 'arya' as CompanyKey });
-  const openLots = useMemo(
-    () => customerLots.filter((l) => l.customerId === customerId && l.qtyRemaining > 0),
-    [customerLots, customerId]
+  const [stmtOpen, setStmtOpen] = useState(false);
+  const [stmtFrom, setStmtFrom] = useState('2026-01-01');
+  const [stmtTo, setStmtTo] = useState(todayIso());
+  const [stmtMode, setStmtMode] = useState<'cash' | 'goods' | 'full'>('full');
+  const [receiptDraft, setReceiptDraft] = useState({
+    amount: '',
+    notes: '',
+    method: 'cash' as 'cash' | 'bank' | 'exchange',
+    cashLabel: '',
+    asAdvance: false,
+  });
+
+  const input = useMemo(
+    () => ({
+      customers,
+      saleOrders,
+      saleDeliveries,
+      salesInvoices,
+      customerGoodsLots,
+      goodsResales,
+      businessTransactions,
+      company,
+      recognition,
+    }),
+    [
+      customers,
+      saleOrders,
+      saleDeliveries,
+      salesInvoices,
+      customerGoodsLots,
+      goodsResales,
+      businessTransactions,
+      company,
+      recognition,
+    ]
   );
 
-  if (!customer) {
+  const overview = useMemo(
+    () => (customer ? buildCustomerOverview(input, customerId) : null),
+    [input, customerId, customer]
+  );
+  const goodsPos = useMemo(
+    () => buildGoodsPositions(input).filter((g) => g.customerId === customerId),
+    [input, customerId]
+  );
+  const openRecv = useMemo(
+    () =>
+      openFinancialReceivables(input).filter((l) => {
+        const cid =
+          l.kind === 'invoice'
+            ? salesInvoices.find((i) => i.id === l.id)?.customerId
+            : saleOrders.find((s) => s.id === l.id)?.customerId;
+        return cid === customerId;
+      }),
+    [input, customerId, salesInvoices, saleOrders]
+  );
+  const cashLedger = useMemo(() => buildCashLedger(input, customerId), [input, customerId]);
+  const goodsLedger = useMemo(() => buildGoodsLedger(input, customerId), [input, customerId]);
+  const timeline = useMemo(() => buildTimeline(input, customerId), [input, customerId]);
+  const customerSales = saleOrders.filter(
+    (o) => o.customerId === customerId && matchesCompany(o.company, company)
+  );
+  const customerDeliveries = saleDeliveries.filter(
+    (d) => d.customerId === customerId && matchesCompany(d.company, company)
+  );
+  const payments = businessTransactions.filter(
+    (t) =>
+      t.customerId === customerId &&
+      t.transactionType === 'CUSTOMER_RECEIPT' &&
+      t.status === 'posted'
+  );
+  const resales = goodsResales.filter(
+    (r) => r.sourceCustomerId === customerId || r.targetCustomerId === customerId
+  );
+  const brandCo: BrandCompany =
+    company === 'turkmen' ? 'turkmen' : 'arya';
+
+  const accountOpts = paymentSourceOptions(
+    receiptDraft.method,
+    locale === 'en' ? 'en' : 'fa',
+    company === 'turkmen' ? 'turkmen' : 'arya'
+  );
+
+  if (!customer || !overview) {
     return (
       <div className="space-y-4">
-        <p>مشتری یافت نشد.</p>
+        <p>{tx('مشتری یافت نشد.', 'Customer not found.')}</p>
         <Link href="/dashboard/customers">
-          <Button variant="outline">بازگشت</Button>
+          <Button variant="outline">{tx('بازگشت', 'Back')}</Button>
         </Link>
       </div>
     );
   }
 
-  const balances = resolveCustomerBalances(customer, company, ledger);
-  const debtInfo = customerDebtBreakdown(customer);
-  const cashBalance = balances.cashBalance;
-  const goodsBalance = balances.goodsBalance;
-  const resaleRows = ledger.filter((r) => r.txnType === 'resale' || r.txnType === 'takeback');
-  const resaleProfit = resales
-    .filter((r) => r.sourceCustomerId === customerId)
-    .reduce((sum, r) => sum + r.totalProfit, 0);
+  const statement = buildStatement(input, customerId, stmtFrom, stmtTo);
 
-  const summaryByProduct = products.map((p) => {
-    const rows = ledger.filter((r) => r.product === p.name);
-    const purchase = rows.reduce((s, r) => s + (r.txnType === 'purchase' ? r.qty : 0), 0);
-    const loading = rows.reduce((s, r) => s + r.loading, 0);
-    const last = rows[rows.length - 1];
-    return {
-      name: p.name,
-      purchase,
-      loading,
-      goodsBalance: last?.goodsBalance ?? 0,
-      cashBalance: last?.cashBalance ?? 0,
-    };
-  });
+  const saveReceipt = () => {
+    const amount = Number(receiptDraft.amount) || 0;
+    if (amount <= 0 || !receiptDraft.cashLabel) return;
+    createBusinessTransaction({
+      type: 'CUSTOMER_RECEIPT',
+      company: company as CompanyKey,
+      date: todayIso(),
+      amount,
+      currency: 'USD',
+      customerId,
+      customerName: customer.name,
+      cashAccountLabel: receiptDraft.cashLabel,
+      allocations: receiptDraft.asAdvance
+        ? [{ kind: 'advance', amount, isOnAccount: true }]
+        : openRecv[0]
+          ? [
+              {
+                kind: openRecv[0].kind === 'invoice' ? 'invoice' : 'sale',
+                amount: Math.min(amount, openRecv[0].outstanding),
+                saleOrderId: openRecv[0].saleOrderId,
+                saleOrderCode: openRecv[0].kind === 'sale' ? openRecv[0].code : undefined,
+                invoiceId: openRecv[0].invoiceId,
+                invoiceNumber: openRecv[0].kind === 'invoice' ? openRecv[0].code : undefined,
+                isOnAccount: false,
+              },
+            ]
+          : [{ kind: 'advance', amount, isOnAccount: true }],
+      description: receiptDraft.notes || tx('دریافت از مشتری', 'Customer receipt'),
+      sourceModule: 'customers',
+      createdBy: 'customer-detail',
+      idempotencyKey: `cust-rcpt:${customerId}:${Date.now()}`,
+    });
+    setReceiptOpen(false);
+    setReceiptDraft({ amount: '', notes: '', method: 'cash', cashLabel: '', asAdvance: false });
+  };
 
-  const exportColumns = [
-    { key: 'dateJalali', label: 'تاریخ شمسی' },
-    { key: 'dateGregorian', label: 'تاریخ میلادی' },
-    { key: 'txnType', label: 'نوع عملیات' },
-    { key: 'party', label: 'طرف حساب' },
-    { key: 'details', label: 'تفصیلات' },
-    { key: 'product', label: 'نوع جنس' },
-    { key: 'qty', label: 'تعداد' },
-    { key: 'unitPrice', label: 'فیات' },
-    { key: 'loading', label: 'بارگیری/استرداد' },
-    { key: 'goodsBalance', label: 'بیلانس جنسی' },
-    { key: 'totalPrice', label: 'جمله قیمت' },
-    { key: 'receipt', label: 'رسیدات' },
-    { key: 'cashBalance', label: 'بیلانس نقدی' },
-    { key: 'warehouse', label: 'گدام' },
-    { key: 'relatedCustomerName', label: 'مشتری مرتبط' },
-    { key: 'notes', label: 'ملاحظات' },
-  ];
-
-  const exportRows = ledger.map((r) => ({
-    ...r,
-    txnType: customerTxnLabels[r.txnType] ?? r.txnType,
-    relatedCustomerName: r.relatedCustomerName ?? '',
-  }));
+  const printStatement = () => {
+    if (!statement) return;
+    void exportToPdf(
+      `${tx('صورت‌حساب', 'Statement')} — ${customer.name}`,
+      [
+        { key: 'date', label: tx('تاریخ', 'Date') },
+        { key: 'type', label: tx('نوع', 'Type') },
+        { key: 'debit', label: tx('بدهکار', 'Debit') },
+        { key: 'credit', label: tx('بستانکار', 'Credit') },
+        { key: 'balance', label: tx('مانده', 'Balance') },
+      ],
+      statement.lines.map((l) => ({
+        date: l.date,
+        type: l.type,
+        debit: l.debit,
+        credit: l.credit,
+        balance: l.runningBalance,
+      })),
+      { company: brandCo }
+    );
+  };
 
   return (
-    <div className="min-w-0 space-y-6 animate-fade-in">
-      <BrandDocumentHeader
-        company={company}
+    <div className="min-w-0 space-y-5 animate-fade-in">
+      <DetailHero
         title={customer.name}
-        subtitle={`${customer.code} · ${customer.phone}`}
+        subtitle={`${customer.code} · ${customer.phone || '—'} · ${COMPANY_LABELS[company]}`}
+        badges={[{ label: overview.creditStatus, tone: overview.overdue > 0 ? 'amber' : 'emerald' }]}
+        meta={[
+          { label: tx('آخرین فروش', 'Last sale'), value: overview.lastSale || '—' },
+          { label: tx('آخرین دریافت', 'Last receipt'), value: overview.lastReceipt || '—' },
+        ]}
         actions={
           <>
-            <Button size="sm" className="bg-emerald-500 text-white" onClick={() => setReceiptOpen(true)}>
-              <Wallet className="ml-2 h-4 w-4" />
-              ثبت رسید
+            <Button size="sm" variant="outline" className="rounded-xl" onClick={() => setStmtOpen(true)}>
+              <FileText className="ms-1 h-4 w-4" />
+              {tx('صورت‌حساب', 'Statement')}
             </Button>
-            <Button size="sm" variant="outline" className="border-white/30 bg-white/10 text-white" onClick={() =>
-              void exportToPdf(
-                `صورت حساب ${customer.name}`,
-                exportColumns,
-                exportRows,
-                { company, subtitle: customer.code }
-              )
-            }>
-              <Printer className="ml-2 h-4 w-4" />
-              چاپ
+            <Button size="sm" variant="outline" className="rounded-xl" onClick={() => setReceiptOpen(true)}>
+              <Wallet className="ms-1 h-4 w-4" />
+              {tx('دریافت', 'Receipt')}
             </Button>
+            <Button size="sm" variant="outline" className="rounded-xl" onClick={() => setResaleOpen(true)}>
+              {tx('فروش مجدد', 'Resale')}
+            </Button>
+            <Button size="sm" className="rounded-xl max-sm:sticky max-sm:bottom-2" onClick={() => setSaleOpen(true)}>
+              <Plus className="ms-1 h-4 w-4" />
+              {tx('فروش', 'Sale')}
+            </Button>
+            <Link href="/dashboard/customers">
+              <Button size="sm" variant="ghost">
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
           </>
         }
+        metrics={[
+          {
+            label: tx('طلب نقدی', 'Outstanding'),
+            value: formatCurrency(overview.outstanding),
+            tone: overview.outstanding > 0 ? 'warning' : 'success',
+          },
+          { label: tx('سررسید گذشته', 'Overdue'), value: formatCurrency(overview.overdue), tone: overview.overdue > 0 ? 'danger' : 'default' },
+          { label: tx('پیش‌پرداخت', 'Advance'), value: formatCurrency(overview.advance) },
+          {
+            label: tx('جنس نزد شرکت', 'Goods remaining'),
+            value: `${formatNumber(overview.remainingQty, 1)} · ${formatCurrency(overview.remainingValue)}`,
+          },
+        ]}
       />
 
-      {/* Profile header */}
-      <section className="overflow-hidden rounded-[28px] border border-slate-100 bg-white shadow-[0_12px_40px_rgba(15,23,42,0.06)]">
-        <div className="relative bg-gradient-to-bl from-teal-50 via-white to-cyan-50/40 px-5 py-6 sm:px-7">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-            <div className="flex min-w-0 items-start gap-4">
-              <CompanyLogo company={company} size="lg" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-                    {customer.name}
-                  </h1>
-                  <Badge variant={customer.status === 'warning' ? 'warning' : cashBalance < 0 ? 'danger' : 'success'}>
-                    {customer.status === 'warning'
-                      ? 'هشدار اعتبار'
-                      : cashBalance < 0
-                        ? 'بدهکار'
-                        : 'فعال'}
-                  </Badge>
-                  {balances.debtAmount > 0 ? (
-                    <Badge variant="danger">بدهی: {formatCurrency(balances.debtAmount)}</Badge>
-                  ) : null}
-                </div>
-                <p className="mt-1 text-sm text-slate-500">
-                  <span className="num">{customer.code}</span>
-                  <span className="mx-2 text-slate-300">|</span>
-                  <span className="inline-flex items-center gap-1 num">
-                    <Phone className="h-3.5 w-3.5" />
-                    {customer.phone}
-                  </span>
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <CompanySwitcher />
-                </div>
-              </div>
-            </div>
+      <MetricStrip items={[
+        { label: tx('کل فروش', 'Total sales'), value: formatCurrency(overview.totalSales) },
+        { label: tx('پرداخت‌شده', 'Paid'), value: formatCurrency(overview.totalPaid), tone: 'ok' },
+        { label: tx('فروش باز', 'Open sales'), value: String(overview.openSales) },
+        { label: tx('تحویل باقی', 'Pending delivery'), value: formatNumber(overview.pendingDeliveryQty, 1), tone: 'gold' },
+      ]} />
 
-            <div className="flex flex-wrap items-center gap-2">
-              <ExportButtons
-                filename={`customer-${customer.code}`}
-                title={`صورت حساب ${customer.name}`}
-                columns={exportColumns}
-                rows={exportRows}
-              />
-              <Button variant="outline" size="sm" onClick={() =>
-                void exportToPdf(
-                  `صورت حساب ${customer.name}`,
-                  exportColumns,
-                  exportRows,
-                  { company }
-                )
-              }>
-                <Printer className="ml-2 h-4 w-4" />
-                چاپ
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setResaleOpen(true)}>
-                <Plus className="ml-2 h-4 w-4" />
-                فروش مجدد
-              </Button>
-              <Button size="sm" onClick={() => setSaleOpen(true)}>
-                <Plus className="ml-2 h-4 w-4" />
-                فروش کالا
-              </Button>
-              <Link href="/dashboard/customers">
-                <Button variant="outline" size="sm">
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                  بازگشت
-                </Button>
-              </Link>
-            </div>
+      {(customerSales.length === 0 && payments.length === 0) ? (
+        <div className="rounded-xl border border-dashed border-[var(--border)] px-4 py-6 text-center">
+          <p className="text-sm text-[var(--text-muted)]">
+            {tx('هنوز معامله‌ای برای این مشتری ثبت نشده است.', 'No transactions for this customer yet.')}
+          </p>
+          <div className="mt-3 flex justify-center gap-2">
+            <Button size="sm" className="rounded-xl" onClick={() => setSaleOpen(true)}>
+              {tx('فروش جدید', 'New sale')}
+            </Button>
+            <Button size="sm" variant="outline" className="rounded-xl" onClick={() => setReceiptOpen(true)}>
+              {tx('دریافت پول', 'Receive payment')}
+            </Button>
           </div>
         </div>
-
-        <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { label: 'سقف اعتبار', value: formatCurrency(customer.creditLimit), icon: BadgeCheck, tone: 'text-violet-600 bg-violet-50' },
-            { label: 'بیلانس نقدی', value: formatCurrency(cashBalance), icon: Wallet, tone: 'text-sky-600 bg-sky-50', valueClass: balanceClass(cashBalance) },
-            { label: 'بیلانس جنسی', value: formatNumber(goodsBalance, 0), icon: Boxes, tone: 'text-teal-600 bg-teal-50' },
-            { label: 'تعداد معاملات', value: String(ledger.length), icon: Activity, tone: 'text-amber-600 bg-amber-50' },
-          ].map((k) => {
-            const Icon = k.icon;
-            return (
-              <div key={k.label} className="bg-white p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-slate-500">{k.label}</p>
-                  <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', k.tone)}>
-                    <Icon className="h-4 w-4" strokeWidth={1.7} />
-                  </span>
-                </div>
-                <p className={cn('mt-3 text-xl font-extrabold num text-slate-900', k.valueClass)}>
-                  {k.value}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {resaleRows.length > 0 || openLots.length > 0 ? (
-        <Card className="rounded-[22px] border-amber-200 bg-amber-50/40">
-          <CardContent className="p-4 text-sm text-amber-950">
-            <p className="font-bold">فروش مجدد کالای مشتری</p>
-            <p className="mt-1 leading-relaxed">
-              مشتری ممکن است کالا بخرد و سپس همان مقدار از حساب جنسی او استرداد و به مشتری دیگر با قیمت بالاتر فروخته شود.
-            </p>
-            {openLots.length > 0 ? (
-              <p className="mt-2 text-sm">
-                موجودی قابل فروش مجدد:{' '}
-                {openLots
-                  .map((l) => `${l.productName} ${l.qtyRemaining} ${l.unit} فی ${formatCurrency(l.unitPrice)}`)
-                  .join('، ')}
-              </p>
-            ) : null}
-            {resaleProfit !== 0 ? (
-              <p className="mt-2 font-semibold num">
-                سود / ضرر شرکت از فروش مجدد این مشتری: {formatCurrency(resaleProfit)}
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
       ) : null}
 
-      <Tabs defaultValue="ledger">
-        <TabsList className="w-full flex-wrap justify-start gap-1 rounded-2xl bg-slate-100 p-1 sm:w-auto">
-          <TabsTrigger value="debts" className="rounded-xl">بدهکاری</TabsTrigger>
-          <TabsTrigger value="ledger" className="rounded-xl">دفتر کل</TabsTrigger>
-          <TabsTrigger value="goods" className="rounded-xl">خلاصه کالاها</TabsTrigger>
-          <TabsTrigger value="info" className="rounded-xl">اطلاعات کلی</TabsTrigger>
-          <TabsTrigger value="activity" className="rounded-xl">فعالیت اخیر</TabsTrigger>
+      <Tabs defaultValue="overview">
+        <div className="overflow-x-auto pb-1">
+        <TabsList className="flex h-auto w-max min-w-full flex-nowrap gap-1">
+          {[
+            ['overview', tx('نمای کلی', 'Overview')],
+            ['sales', tx('فروش‌ها', 'Sales')],
+            ['deliveries', tx('تحویل‌ها', 'Deliveries')],
+            ['cash', tx('دفتر نقدی', 'Cash ledger')],
+            ['goods', tx('دفتر جنسی', 'Goods ledger')],
+            ['payments', tx('پرداخت‌ها', 'Payments')],
+            ['balance', tx('مانده جنس', 'Goods balance')],
+            ['resales', tx('فروش مجدد', 'Resales')],
+            ['activity', tx('فعالیت', 'Activity')],
+          ].map(([v, label]) => (
+            <TabsTrigger key={v} value={v} className="rounded-lg text-xs">
+              {label}
+            </TabsTrigger>
+          ))}
         </TabsList>
+        </div>
 
-        <TabsContent value="debts">
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="rounded-[22px] border-rose-100 bg-rose-50/30">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base text-rose-900">خلاصه بدهکاری</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-center justify-between rounded-xl bg-white px-4 py-3">
-                  <span className="text-sm text-slate-600">جمع بدهی نقدی ({COMPANY_LABELS[company]})</span>
-                  <span className="text-lg font-extrabold num text-rose-700">
-                    {formatCurrency(debtInfo.totalDebt)}
-                  </span>
+        <TabsContent value="overview" className="space-y-4 pt-3">
+          <div className="grid gap-3 lg:grid-cols-2">
+            <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] p-4">
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold">
+                <Wallet className="h-4 w-4" /> {tx('مالی', 'Financial')}
+              </h3>
+              <dl className="grid grid-cols-2 gap-2 text-sm">
+                <div>
+                  <dt className="text-[11px] text-[var(--text-muted)]">{tx('کل فروش', 'Total sales')}</dt>
+                  <dd className="font-bold tabular-nums">{formatCurrency(overview.totalSales)}</dd>
                 </div>
-                <div className="flex items-center justify-between rounded-xl bg-white px-4 py-3">
-                  <span className="text-sm text-slate-600">بیلانس کل نقدی</span>
-                  <span className={`text-lg font-extrabold num ${balanceClass(debtInfo.totalCash)}`}>
-                    {formatCurrency(debtInfo.totalCash)}
-                  </span>
+                <div>
+                  <dt className="text-[11px] text-[var(--text-muted)]">{tx('پرداخت‌شده', 'Paid')}</dt>
+                  <dd className="font-bold tabular-nums">{formatCurrency(overview.totalPaid)}</dd>
                 </div>
-                <div className="flex items-center justify-between rounded-xl bg-white px-4 py-3">
-                  <span className="text-sm text-slate-600">ارزش حساب جنسی (فیلتر فعلی)</span>
-                  <span className="text-lg font-extrabold num text-teal-700">
-                    {formatCurrency(balances.goodsValue)}
-                  </span>
+                <div>
+                  <dt className="text-[11px] text-[var(--text-muted)]">{tx('مانده', 'Outstanding')}</dt>
+                  <dd className="font-bold tabular-nums">{formatCurrency(overview.outstanding)}</dd>
                 </div>
-                <Button className="w-full" onClick={() => setReceiptOpen(true)}>
-                  <Wallet className="ml-2 h-4 w-4" />
-                  ثبت رسید دریافت
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-[22px] border-slate-100">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">تفکیک آریا / ترکمن</CardTitle>
-              </CardHeader>
-              <CardContent className="px-0 pb-4">
-                <div className="table-scroll">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>شرکت</TableHead>
-                        <TableHead>بیلانس نقدی</TableHead>
-                        <TableHead>ارزش جنسی</TableHead>
-                        <TableHead>بدهی</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {debtInfo.rows.map((row) => (
-                        <TableRow key={row.company}>
-                          <TableCell className="font-medium">
-                            <div className="flex items-center gap-2">
-                              <CompanyLogo company={row.company} size="sm" />
-                              {row.label}
-                            </div>
-                          </TableCell>
-                          <TableCell className={`num font-semibold ${balanceClass(row.cash)}`}>
-                            {formatCurrency(row.cash)}
-                          </TableCell>
-                          <TableCell className="num">{formatCurrency(row.goodsValue)}</TableCell>
-                          <TableCell className="num font-bold text-rose-700">
-                            {row.debt > 0 ? formatCurrency(row.debt) : '—'}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                <div>
+                  <dt className="text-[11px] text-[var(--text-muted)]">{tx('سقف اعتبار', 'Credit limit')}</dt>
+                  <dd className="font-bold tabular-nums">{formatCurrency(overview.creditLimit)}</dd>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card className="mt-4 rounded-[22px] border-slate-100">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">بدهکاری به تفکیک کالا</CardTitle>
-            </CardHeader>
-            <CardContent className="px-0 pb-4">
-              <div className="table-scroll">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>کالا</TableHead>
-                      <TableHead>مقدار (فیلتر فعلی)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {products
-                      .filter((p) => (balances.goods[p.code] ?? 0) !== 0)
-                      .map((p) => (
-                        <TableRow key={p.code}>
-                          <TableCell>{p.name}</TableCell>
-                          <TableCell className="num">
-                            {formatNumber(balances.goods[p.code] ?? 0, 0)} {p.unit}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    {!products.some((p) => (balances.goods[p.code] ?? 0) !== 0) ? (
-                      <TableRow>
-                        <TableCell colSpan={2} className="text-center text-slate-500">
-                          بدهی جنسی ثبت نشده
-                        </TableCell>
-                      </TableRow>
-                    ) : null}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="ledger">
-          <Card className="overflow-hidden rounded-[22px] border-slate-100 shadow-[0_8px_30px_rgba(15,23,42,0.045)]">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <FileText className="h-4 w-4 text-teal-600" />
-                دفتر کل مشتری
-              </CardTitle>
-            </CardHeader>
-            <div className="table-scroll-hint hidden lg:flex">
-              <span>←</span>
-              <span>برای دیدن همه ستون‌ها جدول را به چپ و راست بکشید</span>
-              <span>→</span>
-            </div>
-            <CardContent className="px-0 pb-4 lg:pb-0 lg:pt-0">
-              <ResponsiveData
-                table={
-                  <div className="table-scroll table-scroll-wide">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>تاریخ شمسی</TableHead>
-                          <TableHead>تاریخ میلادی</TableHead>
-                          <TableHead>نوع عملیات</TableHead>
-                          <TableHead>طرف حساب</TableHead>
-                          <TableHead>تفصیلات</TableHead>
-                          <TableHead>نوع جنس</TableHead>
-                          <TableHead>تعداد</TableHead>
-                          <TableHead>فیات</TableHead>
-                          <TableHead>بارگیری</TableHead>
-                          <TableHead>بیلانس جنسی</TableHead>
-                          <TableHead>جمله قیمت</TableHead>
-                          <TableHead>رسیدات</TableHead>
-                          <TableHead>بیلانس نقدی</TableHead>
-                          <TableHead>گدام</TableHead>
-                          <TableHead>مشتری مرتبط</TableHead>
-                          <TableHead>ملاحظات</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {ledger.map((r) => (
-                          <TableRow key={r.id}>
-                            <TableCell className="num">{r.dateJalali}</TableCell>
-                            <TableCell className="num" dir="ltr">
-                              {r.dateGregorian || '-'}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant={txnBadgeVariant(r.txnType)}>
-                                {customerTxnLabels[r.txnType]}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>{r.party}</TableCell>
-                            <TableCell className="max-w-[180px] whitespace-normal">{r.details}</TableCell>
-                            <TableCell>{r.product}</TableCell>
-                            <TableCell className="num">{r.qty || '-'}</TableCell>
-                            <TableCell className="num">
-                              {r.unitPrice ? formatCurrency(r.unitPrice) : '-'}
-                            </TableCell>
-                            <TableCell className="num">{r.loading || '-'}</TableCell>
-                            <TableCell className="num">{formatNumber(r.goodsBalance, 0)}</TableCell>
-                            <TableCell className="num">
-                              {r.totalPrice ? formatCurrency(r.totalPrice) : '-'}
-                            </TableCell>
-                            <TableCell className="num text-emerald-700">
-                              {r.receipt ? formatCurrency(r.receipt) : '-'}
-                            </TableCell>
-                            <TableCell className={`num font-semibold ${balanceClass(r.cashBalance)}`}>
-                              {formatCurrency(r.cashBalance)}
-                            </TableCell>
-                            <TableCell>{r.warehouse}</TableCell>
-                            <TableCell>
-                              {r.relatedCustomerId ? (
-                                <Link
-                                  href={`/dashboard/customers/${r.relatedCustomerId}`}
-                                  className="text-[var(--brand)] hover:underline"
-                                >
-                                  {r.relatedCustomerName}
-                                </Link>
-                              ) : (
-                                '-'
-                              )}
-                            </TableCell>
-                            <TableCell>{r.notes || '-'}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                }
-                cards={
-                  ledger.length === 0 ? (
-                    <p className="py-10 text-center text-sm text-slate-500">هنوز معامله‌ای ثبت نشده است</p>
-                  ) : (
-                    ledger.map((r) => (
-                      <MobileRecordCard
-                        key={r.id}
-                        title={customer.name}
-                        subtitle={`${r.dateJalali} · ${r.party}`}
-                        badge={
-                          <Badge variant={txnBadgeVariant(r.txnType)}>
-                            {customerTxnLabels[r.txnType]}
-                          </Badge>
-                        }
-                        metrics={[
-                          { label: 'مبلغ', value: r.totalPrice ? formatCurrency(r.totalPrice) : '-' },
-                          {
-                            label: 'مقدار / جنس',
-                            value: r.qty ? `${formatNumber(r.qty, 0)} ${r.product}` : r.product || '-',
-                          },
-                          {
-                            label: 'بیلانس نقدی',
-                            value: (
-                              <span className={balanceClass(r.cashBalance)}>
-                                {formatCurrency(r.cashBalance)}
-                              </span>
-                            ),
-                          },
-                          { label: 'بیلانس جنسی', value: formatNumber(r.goodsBalance, 0) },
-                        ]}
-                        extra={
-                          <>
-                            <ExtraRow label="تاریخ میلادی" value={r.dateGregorian || '-'} />
-                            <ExtraRow label="فیات" value={r.unitPrice ? formatCurrency(r.unitPrice) : '-'} />
-                            <ExtraRow label="بارگیری" value={r.loading || '-'} />
-                            <ExtraRow label="رسیدات" value={r.receipt ? formatCurrency(r.receipt) : '-'} />
-                            <ExtraRow label="گدام" value={r.warehouse || '-'} />
-                            <ExtraRow label="مشتری مرتبط" value={r.relatedCustomerName || '-'} />
-                            <ExtraRow label="تفصیلات" value={r.details || '-'} />
-                            <ExtraRow label="ملاحظات" value={r.notes || '-'} />
-                          </>
-                        }
-                      />
-                    ))
-                  )
-                }
-              />
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="goods">
-          <Card className="overflow-hidden rounded-[22px] border-slate-100">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">خلاصه کالاها</CardTitle>
-            </CardHeader>
-            <CardContent className="px-0 pb-4 lg:pb-0">
-              <ResponsiveData
-                breakpoint="md"
-                table={
-                  <div className="table-scroll">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>نوع جنس</TableHead>
-                          <TableHead>خرید</TableHead>
-                          <TableHead>بارگیری/استرداد</TableHead>
-                          <TableHead>بیلانس جنسی</TableHead>
-                          <TableHead>بیلانس نقدی</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {summaryByProduct
-                          .filter((s) => s.purchase || s.loading || s.goodsBalance)
-                          .map((s) => (
-                            <TableRow key={s.name}>
-                              <TableCell className="font-medium">{s.name}</TableCell>
-                              <TableCell className="num">{formatNumber(s.purchase, 0)}</TableCell>
-                              <TableCell className="num">{formatNumber(s.loading, 0)}</TableCell>
-                              <TableCell className="num">{formatNumber(s.goodsBalance, 0)}</TableCell>
-                              <TableCell className={`num ${balanceClass(s.cashBalance)}`}>
-                                {formatCurrency(s.cashBalance)}
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                }
-                cards={summaryByProduct
-                  .filter((s) => s.purchase || s.loading || s.goodsBalance)
-                  .map((s) => (
-                    <MobileRecordCard
-                      key={s.name}
-                      title={s.name}
-                      metrics={[
-                        { label: 'خرید', value: formatNumber(s.purchase, 0) },
-                        { label: 'بارگیری/استرداد', value: formatNumber(s.loading, 0) },
-                        { label: 'بیلانس جنسی', value: formatNumber(s.goodsBalance, 0) },
-                        {
-                          label: 'بیلانس نقدی',
-                          value: (
-                            <span className={balanceClass(s.cashBalance)}>
-                              {formatCurrency(s.cashBalance)}
-                            </span>
-                          ),
-                        },
-                      ]}
-                    />
+              </dl>
+              <h4 className="mb-2 mt-4 text-xs font-bold text-[var(--text-muted)]">
+                {tx('فروش/بل‌های باز', 'Open sales / invoices')}
+              </h4>
+              {openRecv.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">{tx('طلب باز نیست', 'No open AR')}</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {openRecv.map((l) => (
+                    <li key={l.key} className="flex justify-between rounded-lg bg-[var(--card-muted)] px-2.5 py-1.5 text-xs">
+                      <span className="font-mono">{l.code}</span>
+                      <span className="tabular-nums font-semibold">
+                        {formatCurrency(l.outstanding, l.currency)}
+                      </span>
+                    </li>
                   ))}
-              />
-            </CardContent>
-          </Card>
-
-          {openLots.length > 0 ? (
-            <Card className="mt-4 overflow-hidden rounded-[22px] border-slate-100">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">لات‌های قابل فروش مجدد</CardTitle>
-              </CardHeader>
-              <CardContent className="px-0 pb-4">
-                <div className="table-scroll">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>جنس</TableHead>
-                        <TableHead>مقدار اصلی</TableHead>
-                        <TableHead>باقی</TableHead>
-                        <TableHead>فیات خرید مشتری</TableHead>
-                        <TableHead>تاریخ</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {openLots.map((l) => (
-                        <TableRow key={l.id}>
-                          <TableCell>{l.productName}</TableCell>
-                          <TableCell className="num">
-                            {formatNumber(l.qtyOriginal, 3)} {l.unit}
-                          </TableCell>
-                          <TableCell className="num font-semibold">
-                            {formatNumber(l.qtyRemaining, 3)} {l.unit}
-                          </TableCell>
-                          <TableCell className="num">{formatCurrency(l.unitPrice)}</TableCell>
-                          <TableCell className="num">{l.date}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                </ul>
+              )}
+            </section>
+            <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] p-4">
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold">
+                <Boxes className="h-4 w-4" /> {tx('جنسی', 'Goods')}
+              </h3>
+              <dl className="grid grid-cols-2 gap-2 text-sm">
+                <div>
+                  <dt className="text-[11px] text-[var(--text-muted)]">{tx('خرید', 'Purchased')}</dt>
+                  <dd className="font-bold tabular-nums">{formatNumber(overview.purchasedQty, 1)}</dd>
                 </div>
-              </CardContent>
-            </Card>
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="info">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {[
-              ['نام مشتری', customer.name],
-              ['کد', customer.code],
-              ['تلفن', customer.phone],
-              ['سقف اعتبار', formatCurrency(customer.creditLimit)],
-              ['آخرین معامله', customer.lastTxn],
-              ['وضعیت', customer.status === 'warning' ? 'هشدار اعتبار' : 'فعال'],
-            ].map(([label, value]) => (
-              <Card key={String(label)} className="rounded-[20px] border-slate-100">
-                <CardContent className="p-4">
-                  <p className="text-xs text-slate-500">{label}</p>
-                  <p className="mt-1 text-base font-semibold text-slate-900">{value}</p>
-                </CardContent>
-              </Card>
-            ))}
+                <div>
+                  <dt className="text-[11px] text-[var(--text-muted)]">{tx('تحویل', 'Delivered')}</dt>
+                  <dd className="font-bold tabular-nums">{formatNumber(overview.deliveredQty, 1)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-[var(--text-muted)]">{tx('باقی نزد شرکت', 'Remaining')}</dt>
+                  <dd className="font-bold tabular-nums">{formatNumber(overview.remainingQty, 1)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-[var(--text-muted)]">{tx('ارزش باقی', 'Value')}</dt>
+                  <dd className="font-bold tabular-nums">{formatCurrency(overview.remainingValue)}</dd>
+                </div>
+              </dl>
+              <h4 className="mb-2 mt-4 text-xs font-bold text-[var(--text-muted)]">
+                {tx('آخرین فعالیت', 'Last activity')}
+              </h4>
+              <ul className="space-y-1 text-xs text-[var(--text-secondary)]">
+                <li>{tx('فروش', 'Sale')}: {overview.lastSale || '—'}</li>
+                <li>{tx('تحویل', 'Delivery')}: {overview.lastDelivery || '—'}</li>
+                <li>{tx('دریافت', 'Receipt')}: {overview.lastReceipt || '—'}</li>
+              </ul>
+            </section>
           </div>
         </TabsContent>
 
-        <TabsContent value="activity">
-          <div className="space-y-3">
-            {ledger.slice(-6).reverse().map((r) => (
-              <div
-                key={r.id}
-                className="flex items-start gap-3 rounded-[20px] border border-slate-100 bg-white p-4 shadow-[0_6px_20px_rgba(15,23,42,0.04)]"
-              >
-                <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-600">
-                  <Activity className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={txnBadgeVariant(r.txnType)}>{customerTxnLabels[r.txnType]}</Badge>
-                    <span className="text-xs text-slate-400 num">{r.dateJalali}</span>
-                  </div>
-                  <p className="mt-1 text-sm font-medium text-slate-800">{r.details || r.party}</p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {r.product ? `${r.product} · ` : ''}
-                    {r.totalPrice ? formatCurrency(r.totalPrice) : formatCurrency(r.cashBalance)}
-                  </p>
-                </div>
-              </div>
-            ))}
-            {!ledger.length ? (
-              <p className="py-10 text-center text-sm text-slate-500">فعالیتی ثبت نشده است</p>
-            ) : null}
-          </div>
+        <TabsContent value="sales" className="pt-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tx('کد', 'Code')}</TableHead>
+                <TableHead>{tx('محصول', 'Product')}</TableHead>
+                <TableHead className="text-end">{tx('فروش', 'Sold')}</TableHead>
+                <TableHead className="text-end">{tx('تحویل', 'Delivered')}</TableHead>
+                <TableHead className="text-end">{tx('باقی تحویل', 'Remaining')}</TableHead>
+                <TableHead className="text-end">{tx('مبلغ', 'Amount')}</TableHead>
+                <TableHead>{tx('وضعیت', 'Status')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {customerSales.length === 0 ? (
+                <TableEmpty colSpan={7} />
+              ) : (
+                customerSales.map((o) => (
+                  <TableRow key={o.id}>
+                    <TableCell className="font-mono text-xs">{o.code}</TableCell>
+                    <TableCell>{o.productName}</TableCell>
+                    <TableCell className="text-end tabular-nums">{formatNumber(o.qty, 1)}</TableCell>
+                    <TableCell className="text-end tabular-nums">{formatNumber(o.deliveredQty, 1)}</TableCell>
+                    <TableCell className="text-end tabular-nums font-bold">
+                      {formatNumber(Math.max(0, o.qty - o.deliveredQty), 1)}
+                    </TableCell>
+                    <TableCell className="text-end tabular-nums">{formatCurrency(o.amount)}</TableCell>
+                    <TableCell className="text-xs">{o.status}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TabsContent>
+
+        <TabsContent value="deliveries" className="pt-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tx('کد', 'Code')}</TableHead>
+                <TableHead>{tx('فروش', 'Sale')}</TableHead>
+                <TableHead className="text-end">{tx('مقدار', 'Qty')}</TableHead>
+                <TableHead>{tx('ذخیره', 'Warehouse')}</TableHead>
+                <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {customerDeliveries.length === 0 ? (
+                <TableEmpty colSpan={5} />
+              ) : (
+                customerDeliveries.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell className="font-mono text-xs">{d.code}</TableCell>
+                    <TableCell>{d.saleCode}</TableCell>
+                    <TableCell className="text-end tabular-nums">
+                      {formatNumber(d.qty, 1)} {d.unit}
+                    </TableCell>
+                    <TableCell>{d.warehouseName || '—'}</TableCell>
+                    <TableCell>{d.date}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TabsContent>
+
+        <TabsContent value="cash" className="pt-3">
+          <ExportButtons
+            filename={`cash-ledger-${customer.code}`}
+            title={tx('دفتر نقدی', 'Cash ledger')}
+            columns={[
+              { key: 'date', label: 'Date' },
+              { key: 'txn', label: 'TXN' },
+              { key: 'type', label: 'Type' },
+              { key: 'debit', label: 'Debit' },
+              { key: 'credit', label: 'Credit' },
+              { key: 'bal', label: 'Balance' },
+            ]}
+            rows={cashLedger.map((l) => ({
+              date: l.date,
+              txn: l.txnNumber,
+              type: l.type,
+              debit: l.debit,
+              credit: l.credit,
+              bal: l.runningBalance,
+            }))}
+          />
+          <Table className="mt-2">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+                <TableHead>TXN</TableHead>
+                <TableHead>{tx('نوع', 'Type')}</TableHead>
+                <TableHead className="text-end">{tx('بدهکار', 'Debit')}</TableHead>
+                <TableHead className="text-end">{tx('بستانکار', 'Credit')}</TableHead>
+                <TableHead className="text-end">{tx('مانده', 'Balance')}</TableHead>
+                <TableHead>{tx('مرجع', 'Ref')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {cashLedger.length === 0 ? (
+                <TableEmpty colSpan={7} />
+              ) : (
+                cashLedger.map((l, i) => (
+                  <TableRow key={`${l.txnId}-${i}`}>
+                    <TableCell>{l.date}</TableCell>
+                    <TableCell className="font-mono text-xs">{l.txnNumber}</TableCell>
+                    <TableCell className="text-xs">{l.type}</TableCell>
+                    <TableCell className="text-end tabular-nums">{l.debit ? formatCurrency(l.debit, l.currency) : '—'}</TableCell>
+                    <TableCell className="text-end tabular-nums">{l.credit ? formatCurrency(l.credit, l.currency) : '—'}</TableCell>
+                    <TableCell className="text-end tabular-nums font-semibold">
+                      {formatCurrency(l.runningBalance, l.currency)}
+                    </TableCell>
+                    <TableCell className="text-xs">{l.saleOrInvoice || l.description}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TabsContent>
+
+        <TabsContent value="goods" className="pt-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+                <TableHead>{tx('محصول', 'Product')}</TableHead>
+                <TableHead>{tx('نوع', 'Type')}</TableHead>
+                <TableHead className="text-end">{tx('ورود', 'In')}</TableHead>
+                <TableHead className="text-end">{tx('خروج', 'Out')}</TableHead>
+                <TableHead>{tx('مرجع', 'Ref')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {goodsLedger.length === 0 ? (
+                <TableEmpty colSpan={6} />
+              ) : (
+                goodsLedger.map((l, i) => (
+                  <TableRow key={`${l.reference}-${i}`}>
+                    <TableCell>{l.date}</TableCell>
+                    <TableCell>{l.productName}</TableCell>
+                    <TableCell className="text-xs">{l.type}</TableCell>
+                    <TableCell className="text-end tabular-nums">{l.qtyIn ? formatNumber(l.qtyIn, 1) : '—'}</TableCell>
+                    <TableCell className="text-end tabular-nums">{l.qtyOut ? formatNumber(l.qtyOut, 1) : '—'}</TableCell>
+                    <TableCell className="font-mono text-xs">{l.reference}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TabsContent>
+
+        <TabsContent value="payments" className="pt-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>TXN</TableHead>
+                <TableHead className="text-end">{tx('مبلغ', 'Amount')}</TableHead>
+                <TableHead>{tx('حساب', 'Account')}</TableHead>
+                <TableHead>{tx('تخصیص', 'Allocation')}</TableHead>
+                <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {payments.length === 0 ? (
+                <TableEmpty colSpan={5} />
+              ) : (
+                payments.map((t) => (
+                  <TableRow key={t.id}>
+                    <TableCell className="font-mono text-xs">{t.transactionNumber}</TableCell>
+                    <TableCell className="text-end tabular-nums font-semibold">
+                      {formatCurrency(t.amount, t.currency)}
+                    </TableCell>
+                    <TableCell className="text-xs">{t.paymentLines?.[0]?.accountLabel || '—'}</TableCell>
+                    <TableCell className="text-xs">
+                      {(t.allocations || [])
+                        .map((a) => a.saleOrderCode || a.invoiceNumber || a.kind)
+                        .join(', ') || '—'}
+                    </TableCell>
+                    <TableCell>{t.transactionDate}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TabsContent>
+
+        <TabsContent value="balance" className="pt-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tx('محصول', 'Product')}</TableHead>
+                <TableHead className="text-end">{tx('خرید', 'Bought')}</TableHead>
+                <TableHead className="text-end">{tx('تحویل', 'Delivered')}</TableHead>
+                <TableHead className="text-end">{tx('باقی', 'Remaining')}</TableHead>
+                <TableHead className="text-end">{tx('ارزش', 'Value')}</TableHead>
+                <TableHead>{tx('ذخیره', 'Warehouse')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {goodsPos.length === 0 ? (
+                <TableEmpty colSpan={6} />
+              ) : (
+                goodsPos.map((g) => (
+                  <TableRow key={g.key}>
+                    <TableCell>{g.productName}</TableCell>
+                    <TableCell className="text-end tabular-nums">{formatNumber(g.purchasedQty, 1)}</TableCell>
+                    <TableCell className="text-end tabular-nums">{formatNumber(g.deliveredQty, 1)}</TableCell>
+                    <TableCell className="text-end tabular-nums font-bold">
+                      {formatNumber(g.remainingQty, 1)} {g.unit}
+                    </TableCell>
+                    <TableCell className="text-end tabular-nums">{formatCurrency(g.remainingValue)}</TableCell>
+                    <TableCell className="text-xs">{g.warehouseName || '—'}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TabsContent>
+
+        <TabsContent value="resales" className="pt-3">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tx('از', 'From')}</TableHead>
+                <TableHead>{tx('به', 'To')}</TableHead>
+                <TableHead>{tx('محصول', 'Product')}</TableHead>
+                <TableHead className="text-end">{tx('مقدار', 'Qty')}</TableHead>
+                <TableHead className="text-end">{tx('سود', 'Profit')}</TableHead>
+                <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {resales.length === 0 ? (
+                <TableEmpty colSpan={6} />
+              ) : (
+                resales.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>{r.sourceCustomerName}</TableCell>
+                    <TableCell>{r.targetCustomerName}</TableCell>
+                    <TableCell>{r.productName}</TableCell>
+                    <TableCell className="text-end tabular-nums">{formatNumber(r.qty, 1)}</TableCell>
+                    <TableCell className="text-end tabular-nums">{formatCurrency(r.totalProfit)}</TableCell>
+                    <TableCell>{r.date}</TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TabsContent>
+
+        <TabsContent value="activity" className="pt-3">
+          <ol className="relative space-y-3 border-s border-[var(--border)] ps-4">
+            {timeline.length === 0 ? (
+              <p className="text-sm text-[var(--text-muted)]">{tx('فعالیتی نیست', 'No activity')}</p>
+            ) : (
+              timeline.map((e) => (
+                <li key={e.id} className="relative">
+                  <span className="absolute -start-[1.15rem] top-1 h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
+                  <p className="text-[11px] text-[var(--text-muted)]">{e.date} · {e.kind}</p>
+                  <p className="text-sm font-semibold">{e.title}</p>
+                  {e.detail ? <p className="text-xs text-[var(--text-secondary)]">{e.detail}</p> : null}
+                </li>
+              ))
+            )}
+          </ol>
         </TabsContent>
       </Tabs>
 
-      <RelatedJournal filter={{ customerId }} />
+      <CustomerSaleDialog open={saleOpen} onClose={() => setSaleOpen(false)} customerId={customerId} />
+      <CustomerResaleDialog open={resaleOpen} onClose={() => setResaleOpen(false)} sourceCustomerId={customerId} />
 
-      <Dialog
-        open={receiptOpen}
-        onClose={() => setReceiptOpen(false)}
-        title="ثبت رسید نقدی"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setReceiptOpen(false)}>
-              انصراف
-            </Button>
-            <Button
-              onClick={() => {
-                const amount = Number(receiptDraft.amount);
-                if (amount <= 0) return;
-                recordCustomerCashTxn({
-                  customerId,
-                  company: receiptDraft.company,
-                  amount,
-                  txnType: 'receipt',
-                  date: todayIso(),
-                  notes: receiptDraft.notes,
-                });
-                setReceiptOpen(false);
-                setReceiptDraft({ amount: '', notes: '', company: 'arya' });
-              }}
-            >
-              ذخیره رسید
-            </Button>
-          </>
-        }
-      >
-        <div className="grid gap-3">
+      <Dialog open={receiptOpen} onClose={() => setReceiptOpen(false)} title={tx('دریافت از مشتری', 'Customer receipt')}>
+        <div className="space-y-3">
+          {openRecv.length > 0 ? (
+            <div className="rounded-xl border border-[var(--border)] p-2 text-xs">
+              <p className="mb-1 font-bold">{tx('مطالبات باز', 'Open receivables')}</p>
+              {openRecv.slice(0, 5).map((l) => (
+                <div key={l.key} className="flex justify-between py-0.5">
+                  <span className="font-mono">{l.code}</span>
+                  <span className="tabular-nums">{formatCurrency(l.outstanding, l.currency)}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <div>
-            <Label>شرکت</Label>
-            <select
-              className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-              value={receiptDraft.company}
-              onChange={(e) =>
-                setReceiptDraft((d) => ({ ...d, company: e.target.value as CompanyKey }))
-              }
-            >
-              <option value="arya">آریا</option>
-              <option value="turkmen">ترکمن</option>
-            </select>
-          </div>
-          <div>
-            <Label>مبلغ رسید *</Label>
+            <Label>{tx('مبلغ', 'Amount')}</Label>
             <Input
-              type="number"
+              inputMode="decimal"
               value={receiptDraft.amount}
-              onChange={(e) => setReceiptDraft((d) => ({ ...d, amount: e.target.value }))}
-              dir="ltr"
-              className="text-left"
+              onChange={(e) => setReceiptDraft({ ...receiptDraft, amount: e.target.value })}
             />
           </div>
           <div>
-            <Label>ملاحظات</Label>
+            <Label>{tx('روش', 'Method')}</Label>
+            <SearchableSelect
+              value={receiptDraft.method}
+              onChange={(v) =>
+                setReceiptDraft({
+                  ...receiptDraft,
+                  method: v as typeof receiptDraft.method,
+                  cashLabel: '',
+                })
+              }
+              options={[
+                { value: 'cash', label: tx('صندوق', 'Cash') },
+                { value: 'bank', label: tx('بانک', 'Bank') },
+                { value: 'exchange', label: tx('صرافی', 'Exchange') },
+              ]}
+            />
+          </div>
+          <div>
+            <Label>
+              {receiptDraft.method === 'cash'
+                ? tx('صندوق دریافت', 'Cash account')
+                : receiptDraft.method === 'bank'
+                  ? tx('حساب بانکی', 'Bank account')
+                  : tx('صرافی', 'Exchange house')}
+            </Label>
+            <SearchableSelect
+              value={receiptDraft.cashLabel}
+              onChange={(v) => setReceiptDraft({ ...receiptDraft, cashLabel: v })}
+              options={accountOpts}
+            />
+          </div>
+          <label className="flex items-start gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={receiptDraft.asAdvance}
+              onChange={(e) => setReceiptDraft({ ...receiptDraft, asAdvance: e.target.checked })}
+            />
+            {tx('ثبت به‌عنوان پیش‌پرداخت / اعتبار مشتری', 'Record as customer advance')}
+          </label>
+          <div>
+            <Label>{tx('شرح', 'Notes')}</Label>
             <Input
               value={receiptDraft.notes}
-              onChange={(e) => setReceiptDraft((d) => ({ ...d, notes: e.target.value }))}
+              onChange={(e) => setReceiptDraft({ ...receiptDraft, notes: e.target.value })}
             />
           </div>
+          <Button className="w-full rounded-xl" onClick={saveReceipt}>
+            {tx('ثبت', 'Save')}
+          </Button>
         </div>
       </Dialog>
 
-      <CustomerSaleDialog open={saleOpen} onClose={() => setSaleOpen(false)} customerId={customerId} />
-      <CustomerResaleDialog
-        open={resaleOpen}
-        onClose={() => setResaleOpen(false)}
-        sourceCustomerId={customerId}
-      />
+      <Dialog open={stmtOpen} onClose={() => setStmtOpen(false)} title={tx('صورت‌حساب مشتری', 'Customer statement')} size="lg">
+        <div className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-3">
+            <div>
+              <Label>{tx('از', 'From')}</Label>
+              <Input type="date" value={stmtFrom} onChange={(e) => setStmtFrom(e.target.value)} />
+            </div>
+            <div>
+              <Label>{tx('تا', 'To')}</Label>
+              <Input type="date" value={stmtTo} onChange={(e) => setStmtTo(e.target.value)} />
+            </div>
+            <div>
+              <Label>{tx('نوع', 'Type')}</Label>
+              <select
+                className="h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm"
+                value={stmtMode}
+                onChange={(e) => setStmtMode(e.target.value as typeof stmtMode)}
+              >
+                <option value="cash">{tx('نقدی', 'Cash only')}</option>
+                <option value="goods">{tx('جنسی', 'Goods only')}</option>
+                <option value="full">{tx('کامل', 'Full')}</option>
+              </select>
+            </div>
+          </div>
+          {statement && (stmtMode === 'cash' || stmtMode === 'full') ? (
+            <div className="rounded-xl border border-[var(--border)] p-3 text-sm">
+              <p className="font-bold">{tx('صورت حساب نقدی', 'Cash statement')}</p>
+              <ul className="mt-2 grid grid-cols-2 gap-1 text-xs">
+                <li>{tx('ابتدای دوره', 'Opening')}: {formatCurrency(statement.cash.opening)}</li>
+                <li>{tx('فروش', 'Sales')}: {formatCurrency(statement.cash.sales)}</li>
+                <li>{tx('پرداخت‌ها', 'Payments')}: {formatCurrency(statement.cash.payments)}</li>
+                <li>{tx('پایان دوره', 'Closing')}: {formatCurrency(statement.cash.closing)}</li>
+              </ul>
+            </div>
+          ) : null}
+          {statement && (stmtMode === 'goods' || stmtMode === 'full') ? (
+            <div className="rounded-xl border border-[var(--border)] p-3 text-sm">
+              <p className="font-bold">{tx('صورت حساب جنسی', 'Goods statement')}</p>
+              <ul className="mt-2 grid grid-cols-2 gap-1 text-xs">
+                <li>{tx('خرید', 'Purchased')}: {formatNumber(statement.goods.purchased, 1)}</li>
+                <li>{tx('تحویل', 'Delivered')}: {formatNumber(statement.goods.delivered, 1)}</li>
+                <li>{tx('فروش مجدد', 'Resold')}: {formatNumber(statement.goods.resold, 1)}</li>
+                <li>{tx('پایان', 'Closing')}: {formatNumber(statement.goods.closingQty, 1)}</li>
+              </ul>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button className="rounded-xl" onClick={printStatement}>
+              <FileText className="ms-1 h-4 w-4" /> PDF
+            </Button>
+            {statement ? (
+              <ExportButtons
+                filename={`statement-${customer.code}`}
+                title={tx('صورت‌حساب', 'Statement')}
+                columns={[
+                  { key: 'date', label: 'Date' },
+                  { key: 'type', label: 'Type' },
+                  { key: 'debit', label: 'Debit' },
+                  { key: 'credit', label: 'Credit' },
+                  { key: 'bal', label: 'Balance' },
+                ]}
+                rows={statement.lines.map((l) => ({
+                  date: l.date,
+                  type: l.type,
+                  debit: l.debit,
+                  credit: l.credit,
+                  bal: l.runningBalance,
+                }))}
+              />
+            ) : null}
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

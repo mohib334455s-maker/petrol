@@ -18,7 +18,7 @@ import {
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { ExpensePageBar } from '@/components/expenses/expense-page-bar';
-import { useOpsStore } from '@/lib/ops-store';
+import { useOpsStore, type OpsRow } from '@/lib/ops-store';
 import {
   accrueWagonRent,
   cashNet,
@@ -28,6 +28,8 @@ import { jalaliFromIso } from '@/lib/customer-resale';
 import { todayIso } from '@/lib/purchase-flow';
 import { useI18n } from '@/lib/i18n/store';
 import { balanceClass, formatCurrency, formatNumber } from '@/lib/utils';
+
+const EMPTY_OPS_ROWS: OpsRow[] = [];
 
 export default function StorageCashPage({
   params,
@@ -55,7 +57,8 @@ export default function StorageCashPage({
   const addStorageCashEntry = useOpsStore((s) => s.addStorageCashEntry);
   const addWagonRentStay = useOpsStore((s) => s.addWagonRentStay);
   const settleWagonRent = useOpsStore((s) => s.settleWagonRent);
-  const rawParties = useOpsStore((s) => s.lists.parties ?? []);
+  const partiesList = useOpsStore((s) => s.lists.parties);
+  const rawParties = partiesList ?? EMPTY_OPS_ROWS;
 
   const [cashOpen, setCashOpen] = useState(false);
   const [rentOpen, setRentOpen] = useState(false);
@@ -93,18 +96,18 @@ export default function StorageCashPage({
         actions={
           <>
             <Button type="button" size="sm" variant="secondary" onClick={() => setRentOpen(true)}>
-              <Train className="ml-2 h-4 w-4" />
+              <Train className="ms-2 h-4 w-4" />
               {tx('شروع سنجش کرایه ذخیره', 'Start storage rent')}
             </Button>
             <Button type="button" size="sm" onClick={() => setCashOpen(true)}>
-              <Plus className="ml-2 h-4 w-4" />
+              <Plus className="ms-2 h-4 w-4" />
               {tx('ثبت قلم نقدی', 'Cash entry')}
             </Button>
           </>
         }
       />
 
-      <Card className="overflow-hidden rounded-[22px] border-amber-200 bg-amber-50/40">
+      <Card className="overflow-hidden rounded-xl border-amber-200 bg-amber-50/40">
         <CardHeader className="pb-2">
           <CardTitle className="text-base">{tx('پرداخت و سنجش کرایه ذخیره', 'Storage rent assessment')}</CardTitle>
         </CardHeader>
@@ -166,8 +169,8 @@ export default function StorageCashPage({
         </CardContent>
       </Card>
 
-      <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="border-b border-slate-100 bg-teal-50 px-4 py-3 text-center font-bold text-teal-950">
+      <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-primary)]">
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--accent-soft)] px-4 py-3 text-center font-bold text-[var(--text-primary)]">
           {warehouse.name}
         </div>
         <ResponsiveData
@@ -176,17 +179,17 @@ export default function StorageCashPage({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>شماره</TableHead>
-                    <TableHead>تاریخ</TableHead>
-                    <TableHead>تاریخ ختم کرایه</TableHead>
-                    <TableHead>طرف حساب</TableHead>
-                    <TableHead>تفصیلات</TableHead>
-                    <TableHead>گرفت</TableHead>
-                    <TableHead>داد</TableHead>
-                    <TableHead>بیلانس</TableHead>
-                    <TableHead>محل</TableHead>
-                    <TableHead>نوعیت</TableHead>
-                    <TableHead>ملاحظات</TableHead>
+                    <TableHead>{tx('شماره', 'No.')}</TableHead>
+                    <TableHead>{tx('تاریخ', 'Date')}</TableHead>
+                    <TableHead>{tx('تاریخ ختم کرایه', 'Rent end date')}</TableHead>
+                    <TableHead>{tx('طرف حساب', 'Counterparty')}</TableHead>
+                    <TableHead>{tx('تفصیلات', 'Details')}</TableHead>
+                    <TableHead>{tx('گرفت', 'Taken')}</TableHead>
+                    <TableHead>{tx('داد', 'Given')}</TableHead>
+                    <TableHead>{tx('بیلانس', 'Balance')}</TableHead>
+                    <TableHead>{tx('محل', 'Location')}</TableHead>
+                    <TableHead>{tx('نوعیت', 'Type')}</TableHead>
+                    <TableHead>{tx('ملاحظات', 'Notes')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -225,18 +228,18 @@ export default function StorageCashPage({
               title={r.counterparty || warehouse.name}
               subtitle={jalaliFromIso(r.date)}
               metrics={[
-                { label: 'گرفت', value: r.taken ? formatCurrency(r.taken) : '-' },
-                { label: 'داد', value: r.given ? formatCurrency(r.given) : '-' },
+                { label: tx('گرفت', 'Taken'), value: r.taken ? formatCurrency(r.taken) : '-' },
+                { label: tx('داد', 'Given'), value: r.given ? formatCurrency(r.given) : '-' },
                 {
-                  label: 'بیلانس',
+                  label: tx('بیلانس', 'Balance'),
                   value: <span className={balanceClass(r.balance)}>{formatCurrency(r.balance)}</span>,
                 },
               ]}
               extra={
                 <>
-                  <ExtraRow label="ختم کرایه" value={r.rentEndDate ? jalaliFromIso(r.rentEndDate) : '-'} />
-                  <ExtraRow label="تفصیلات" value={r.details} />
-                  <ExtraRow label="محل" value={r.location || '-'} />
+                  <ExtraRow label={tx('ختم کرایه', 'Rent end')} value={r.rentEndDate ? jalaliFromIso(r.rentEndDate) : '-'} />
+                  <ExtraRow label={tx('تفصیلات', 'Details')} value={r.details} />
+                  <ExtraRow label={tx('محل', 'Location')} value={r.location || '-'} />
                 </>
               }
             />
@@ -350,7 +353,7 @@ export default function StorageCashPage({
       {settleStay && settlePreview ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button type="button" className="absolute inset-0 bg-slate-900/40" onClick={() => setSettleId(null)} />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border bg-white p-5 shadow-xl">
+          <div className="relative z-10 w-full max-w-md rounded-xl border bg-[var(--surface-primary)] p-5 shadow-md">
             <h3 className="text-lg font-bold">{tx('ختم کرایه و ثبت نقدی', 'Close rent and post cash')}</h3>
             <p className="mt-2 text-sm text-slate-600">
               {settleStay.wagons} {tx('واحد', 'units')} · {settleStay.productType}

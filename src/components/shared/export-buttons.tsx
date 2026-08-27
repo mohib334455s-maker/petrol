@@ -20,7 +20,6 @@ type ExportButtonsProps = {
   subtitle?: string;
   onPrint?: () => void;
   printLabel?: string;
-  /** When set, PDF button uses this instead of table export */
   onPdf?: () => void | Promise<void>;
 };
 
@@ -46,7 +45,7 @@ export function ExportButtons({
   return (
     <div
       className={cn(
-        'inline-flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white p-1 shadow-sm',
+        'inline-flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] p-1 shadow-[var(--card-shadow)]',
         className
       )}
     >
@@ -55,19 +54,19 @@ export function ExportButtons({
         variant="ghost"
         size={size}
         disabled={disabled}
-        className="h-9 rounded-xl px-3 text-emerald-800 hover:bg-emerald-50 hover:text-emerald-900"
+        className="h-9 rounded-xl px-3 text-[var(--success)] hover:bg-[var(--success-soft)]"
         onClick={() => exportToExcel(filename, columns, rows)}
       >
-        <FileSpreadsheet className="ml-2 h-4 w-4 text-emerald-600" />
+        <FileSpreadsheet className="me-2 h-4 w-4" />
         Excel
       </Button>
-      <span className="hidden h-5 w-px bg-slate-200 sm:block" />
+      <span className="hidden h-5 w-px bg-[var(--border)] sm:block" />
       <Button
         type="button"
         variant="ghost"
         size={size}
         disabled={disabled || busy}
-        className="h-9 rounded-xl px-3 text-rose-800 hover:bg-rose-50 hover:text-rose-900"
+        className="h-9 rounded-xl px-3 text-[var(--danger)] hover:bg-[var(--danger-soft)]"
         onClick={async () => {
           setBusy(true);
           try {
@@ -85,24 +84,24 @@ export function ExportButtons({
         }}
       >
         {busy ? (
-          <Loader2 className="ml-2 h-4 w-4 animate-spin text-rose-600" />
+          <Loader2 className="me-2 h-4 w-4 animate-spin" />
         ) : (
-          <FileText className="ml-2 h-4 w-4 text-rose-600" />
+          <FileText className="me-2 h-4 w-4" />
         )}
         PDF
       </Button>
       {onPrint ? (
         <>
-          <span className="hidden h-5 w-px bg-slate-200 sm:block" />
+          <span className="hidden h-5 w-px bg-[var(--border)] sm:block" />
           <Button
             type="button"
             variant="ghost"
             size={size}
             disabled={disabled}
-            className="h-9 rounded-xl px-3 text-sky-800 hover:bg-sky-50 hover:text-sky-900"
+            className="h-9 rounded-xl px-3 text-[var(--info)] hover:bg-[var(--info-soft)]"
             onClick={onPrint}
           >
-            <Printer className="ml-2 h-4 w-4 text-sky-600" />
+            <Printer className="me-2 h-4 w-4" />
             {printLabel || tx('چاپ', 'Print')}
           </Button>
         </>

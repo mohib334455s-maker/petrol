@@ -5,9 +5,7 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Banknote,
-  MessageCircle,
   Pencil,
-  Phone,
   Printer,
   Wallet,
 } from 'lucide-react';
@@ -23,11 +21,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PageHeader } from '@/components/shared/page-header';
+import { DetailHero } from '@/components/design-system';
+import { MetricStrip } from '@/components/ops/ops-ui';
 import { ExportButtons } from '@/components/shared/export-buttons';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import type { ExchangeHouse } from '@/lib/demo-data';
 import { useOpsStore, type OpsRow } from '@/lib/ops-store';
@@ -162,14 +160,28 @@ export default function ExchangeDetailPage({
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <PageHeader
+      <DetailHero
         title={house.name.startsWith('صرافی') ? house.name : `صرافی ${house.name}`}
-        description={tx(
-          'پروفایل، برداشت نقدی، حواله و چاپ حرفه‌ای سند',
-          'Profile, cash withdrawals, remittances and printable slips'
-        )}
+        subtitle={house.location || tx('محل ثبت نشده', 'No location')}
+        badges={[{ label: house.currency, tone: 'violet' }]}
+        meta={[
+          { label: tx('تماس', 'Phone'), value: house.phone || '—' },
+          { label: 'WhatsApp', value: house.whatsapp || '—' },
+          { label: tx('مسئول', 'Contact'), value: house.contactPerson || '—' },
+          { label: tx('آدرس', 'Address'), value: house.address || '—' },
+        ]}
+        metrics={[
+          { label: tx('مجموع دریافت', 'Total received'), value: formatCurrency(totalIn), tone: 'success' },
+          { label: tx('مجموع پرداخت', 'Total paid'), value: formatCurrency(totalOut), tone: 'danger' },
+          { label: tx('مانده کل', 'Balance'), value: formatCurrency(house.balance), tone: house.balance < 0 ? 'danger' : 'success' },
+          { label: tx('تراکنش‌ها', 'Transactions'), value: String(txns.length) },
+        ]}
         actions={
           <>
+            <Button size="sm" variant="outline" onClick={() => setFormKind('profile')}>
+              <Pencil className="h-4 w-4" />
+              {tx('ویرایش', 'Edit')}
+            </Button>
             <ExportButtons
               filename={`exchange-${house.id}`}
               title={tx(`حساب ${house.name}`, `Account ${house.name}`)}
@@ -188,10 +200,9 @@ export default function ExchangeDetailPage({
               ]}
               rows={exportRows}
             />
-            <CompanySwitcher />
             <Link href="/dashboard/exchange">
               <Button variant="outline" size="sm">
-                <ArrowRight className="ml-2 h-4 w-4" />
+                <ArrowRight className="me-2 h-4 w-4" />
                 {t('back')}
               </Button>
             </Link>
@@ -199,96 +210,36 @@ export default function ExchangeDetailPage({
         }
       />
 
-      {/* Profile */}
-      <Card className="overflow-hidden rounded-[22px] border-slate-200">
-        <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/60 pb-4">
-          <div>
-            <CardTitle className="text-lg">{tx('پروفایل صرافی', 'Exchange profile')}</CardTitle>
-            <p className="mt-1 text-sm text-slate-500">{house.location || tx('محل ثبت نشده', 'No location')}</p>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => setFormKind('profile')}>
-            <Pencil className="ml-2 h-4 w-4" />
-            {tx('ویرایش', 'Edit')}
-          </Button>
-        </CardHeader>
-        <CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex items-start gap-3">
-            <Phone className="mt-0.5 h-4 w-4 text-teal-600" />
-            <div>
-              <p className="text-xs text-slate-500">{tx('تماس', 'Phone')}</p>
-              <p className="num font-semibold text-slate-800">{house.phone || '—'}</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-3">
-            <MessageCircle className="mt-0.5 h-4 w-4 text-emerald-600" />
-            <div>
-              <p className="text-xs text-slate-500">WhatsApp</p>
-              <p className="num font-semibold text-slate-800">{house.whatsapp || '—'}</p>
-            </div>
-          </div>
-          <div>
-            <p className="text-xs text-slate-500">{tx('مسئول / تماس‌گیرنده', 'Contact person')}</p>
-            <p className="font-semibold text-slate-800">{house.contactPerson || '—'}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-500">{tx('آدرس', 'Address')}</p>
-            <p className="text-sm text-slate-700">{house.address || '—'}</p>
-          </div>
-        </CardContent>
-      </Card>
+      <MetricStrip items={[
+        { label: tx('حواله ورودی', 'Incoming'), value: txns.filter((x) => x.received > 0).length, tone: 'ok' },
+        { label: tx('حواله خروجی', 'Outgoing'), value: txns.filter((x) => x.paid > 0 && x.kind !== 'cash_withdrawal').length },
+        { label: tx('برداشت نقدی', 'Withdrawals'), value: txns.filter((x) => x.kind === 'cash_withdrawal').length, tone: 'gold' },
+      ]} />
 
-      {/* KPIs + actions */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">{tx('مجموع دریافت', 'Total received')}</p>
-            <p className="mt-1 text-xl font-bold num text-emerald-700">{formatCurrency(totalIn)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">{tx('مجموع پرداخت', 'Total paid')}</p>
-            <p className="mt-1 text-xl font-bold num text-red-600">{formatCurrency(totalOut)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">{tx('مانده کل', 'Balance')}</p>
-            <p className={cn('mt-1 text-xl font-bold num', balanceClass(house.balance))}>
-              {formatCurrency(house.balance)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-slate-500">{tx('ارز', 'Currency')}</p>
-            <p className="mt-1 text-xl font-bold text-slate-800">{house.currency}</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-sm:sticky max-sm:bottom-2 max-sm:z-20 max-sm:rounded-xl max-sm:bg-[var(--card-bg)] max-sm:p-2">
         <Button size="sm" onClick={() => setFormKind('cash_withdrawal')}>
-          <Wallet className="ml-2 h-4 w-4" />
+          <Wallet className="me-2 h-4 w-4" />
           {tx('برداشت نقدی', 'Cash withdrawal')}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setFormKind('remittance_in')}>
-          <Banknote className="ml-2 h-4 w-4" />
+          <Banknote className="me-2 h-4 w-4" />
           {tx('دریافت حواله', 'Incoming remittance')}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setFormKind('remittance_out')}>
-          <Banknote className="ml-2 h-4 w-4" />
+          <Banknote className="me-2 h-4 w-4" />
           {tx('پرداخت حواله', 'Outgoing remittance')}
         </Button>
       </div>
 
       <Tabs defaultValue="all">
-        <TabsList>
+        <div className="overflow-x-auto pb-1">
+        <TabsList className="w-max min-w-full flex-nowrap">
           <TabsTrigger value="all">{tx('همه', 'All')}</TabsTrigger>
           <TabsTrigger value="in">{tx('دریافت‌ها', 'Incoming')}</TabsTrigger>
           <TabsTrigger value="out">{tx('پرداخت‌ها', 'Outgoing')}</TabsTrigger>
           <TabsTrigger value="withdrawals">{tx('برداشت نقدی', 'Withdrawals')}</TabsTrigger>
         </TabsList>
+        </div>
 
         {(['all', 'in', 'out', 'withdrawals'] as const).map((tab) => {
           const filtered =
@@ -330,7 +281,7 @@ export default function ExchangeDetailPage({
                           <TableBody>
                             {filtered.length === 0 ? (
                               <TableRow>
-                                <TableCell colSpan={10} className="py-10 text-center text-slate-500">
+                                <TableCell colSpan={10} className="py-10 text-center text-[var(--text-muted)]">
                                   {tx('تراکنشی ثبت نشده', 'No transactions yet')}
                                 </TableCell>
                               </TableRow>
@@ -351,10 +302,10 @@ export default function ExchangeDetailPage({
                                     ? drawerSourceLabel(t.drawerSource, locale, t.drawerSourceLabel)
                                     : '—'}
                                 </TableCell>
-                                <TableCell className="num text-emerald-700">
+                                <TableCell className="num text-[var(--success)]">
                                   {t.received ? formatCurrency(t.received) : '—'}
                                 </TableCell>
-                                <TableCell className="num text-red-600">
+                                <TableCell className="num text-[var(--danger)]">
                                   {t.paid ? formatCurrency(t.paid) : '—'}
                                 </TableCell>
                                 <TableCell className={cn('num', balanceClass(t.balance))}>
@@ -378,7 +329,7 @@ export default function ExchangeDetailPage({
                     }
                     cards={
                       filtered.length === 0 ? (
-                        <p className="py-10 text-center text-sm text-slate-500">
+                        <p className="py-10 text-center text-sm text-[var(--text-muted)]">
                           {tx('تراکنشی ثبت نشده', 'No transactions yet')}
                         </p>
                       ) : (
@@ -396,7 +347,7 @@ export default function ExchangeDetailPage({
                               {
                                 label: tx('دریافت', 'In'),
                                 value: (
-                                  <span className="text-emerald-700">
+                                  <span className="text-[var(--success)]">
                                     {t.received ? formatCurrency(t.received) : '—'}
                                   </span>
                                 ),
@@ -404,7 +355,7 @@ export default function ExchangeDetailPage({
                               {
                                 label: tx('پرداخت', 'Out'),
                                 value: (
-                                  <span className="text-red-600">
+                                  <span className="text-[var(--danger)]">
                                     {t.paid ? formatCurrency(t.paid) : '—'}
                                   </span>
                                 ),
@@ -429,7 +380,7 @@ export default function ExchangeDetailPage({
                             }
                             footer={
                               <Button size="sm" variant="outline" onClick={() => printTxn(t)}>
-                                <Printer className="ml-2 h-4 w-4" />
+                                <Printer className="me-2 h-4 w-4" />
                                 {tx('چاپ', 'Print')}
                               </Button>
                             }

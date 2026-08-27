@@ -107,7 +107,7 @@ export function CrudPage({
   statusKey = 'status',
   statusMap,
   companyKey = 'company',
-  showCompanySwitcher = true,
+  showCompanySwitcher = false,
 }: CrudModuleConfig) {
   const { company } = useCompanyStore();
   const { t, locale } = useI18n();
@@ -118,6 +118,7 @@ export function CrudPage({
 
   useEffect(() => {
     const saved = useOpsStore.getState().getCrud(persistKey);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate local rows from the external operations store.
     setRows(saved ?? []);
     setHydrated(true);
   }, [persistKey]);
@@ -165,6 +166,7 @@ export function CrudPage({
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL query is external navigation state.
     if (searchParams.get('new') === '1') openCreate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -580,10 +582,10 @@ export function CrudPage({
               return (
                 <div
                   key={f.key}
-                  className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"
+                  className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--surface-secondary)] px-3 py-2"
                 >
-                  <p className="text-xs text-slate-500">{bi(f.label, locale)}</p>
-                  <p className="mt-1 text-sm font-medium text-slate-900 break-words">
+                  <p className="text-xs text-[var(--text-muted)]">{bi(f.label, locale)}</p>
+                  <p className="mt-1 break-words text-sm font-medium text-[var(--text-primary)]">
                     {display}
                   </p>
                 </div>

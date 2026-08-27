@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Eye, Phone, Plus, Trash2 } from 'lucide-react';
@@ -17,7 +17,6 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { TableEmpty } from '@/components/shared/table-empty';
 import {
@@ -33,6 +32,7 @@ import { notifyAdminChange } from '@/lib/activity-store';
 import { useEnabledCurrencies } from '@/lib/currency-store';
 import { balanceClass, cn, formatCurrency } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n/store';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 const EMPTY: OpsRow[] = [];
 
@@ -59,11 +59,7 @@ export default function BanksPage() {
   const addToList = useOpsStore((s) => s.addToList);
   const removeFromList = useOpsStore((s) => s.removeFromList);
   const searchParams = useSearchParams();
-  const [createOpen, setCreateOpen] = useState(false);
-
-  useEffect(() => {
-    if (searchParams.get('new') === '1') setCreateOpen(true);
-  }, [searchParams]);
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
 
   const rows = useMemo(
     () => items.filter((e) => matchesCompany(e.company, company)),
@@ -90,7 +86,7 @@ export default function BanksPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <PageHeader
         title={tx('بانک‌ها', 'Banks')}
         description={tx(
@@ -111,7 +107,6 @@ export default function BanksPage() {
               ]}
               rows={rows}
             />
-            <CompanySwitcher />
             <Link href="/dashboard/exchange">
               <Button variant="outline">{tx('صرافی‌ها', 'Exchanges')}</Button>
             </Link>
@@ -124,18 +119,18 @@ export default function BanksPage() {
       />
 
       <div className="grid gap-3 md:grid-cols-2">
-        <Card className="rounded-[22px] border-sky-200 bg-sky-50/50">
-          <CardContent className="p-5">
-            <p className="text-sm font-bold text-sky-900">
+        <Card className="rounded-xl border-[var(--border)] bg-[var(--card-bg)] shadow-none">
+          <CardContent className="px-3 py-2.5">
+            <p className="text-xs text-[var(--text-muted)]">
               {tx('جمع بیلانس بانک‌ها', 'Total bank balances')}
             </p>
-            <p className={cn('mt-3 text-2xl font-extrabold num', balanceClass(totalBalance))}>
+            <p className={cn('mt-0.5 text-lg font-bold num', balanceClass(totalBalance))}>
               {formatCurrency(totalBalance)}
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-[22px] border-slate-200">
-          <CardContent className="flex h-full items-center justify-between gap-3 p-5">
+        <Card className="rounded-xl border-[var(--border)] bg-[var(--card-bg)] shadow-none">
+          <CardContent className="flex h-full items-center justify-between gap-3 px-3 py-2.5">
             <div>
               <p className="text-sm font-bold text-slate-800">
                 {tx('ارتباط با صرافی', 'Linked with exchange')}
@@ -156,9 +151,9 @@ export default function BanksPage() {
         </Card>
       </div>
 
-      <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="bg-[#0f4c81] px-4 py-3 text-center text-lg font-bold text-white">
-          {tx('حساب‌های بانکی', 'Bank accounts')}
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar title={tx('حساب‌های بانکی', 'Bank accounts')} count={rows.length} />
         </div>
         <ResponsiveData
           breakpoint="md"
@@ -266,7 +261,7 @@ export default function BanksPage() {
             </div>
           }
         />
-      </div>
+      </SectionCard>
 
       <CompactFormDialog
         open={createOpen}
@@ -328,6 +323,6 @@ export default function BanksPage() {
           });
         }}
       />
-    </div>
+    </PageShell>
   );
 }

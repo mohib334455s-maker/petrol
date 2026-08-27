@@ -1,35 +1,49 @@
 'use client';
 
 import { useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Globe2, Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { CompanyLogo } from '@/components/brand/company-logo';
+import Image from 'next/image';
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Globe2,
+  Loader2,
+  Lock,
+  UserRound,
+} from 'lucide-react';
 import { LocaleEffects } from '@/components/layout/locale-effects';
 import { useI18n, useUiStore } from '@/lib/i18n/store';
 import { useAuthStore } from '@/lib/auth-store';
+import { ARYA_LOGO_SRC, TURKMEN_LOGO_SRC } from '@/lib/brand';
+
+const REMEMBER_KEY = 'turkman-login-user';
+const HERO_SRC = '/login-hero.png';
 
 export function LoginForm() {
-  const { t, locale, dir } = useI18n();
+  const { t, locale, dir, tx } = useI18n();
   const toggleLocale = useUiStore((s) => s.toggleLocale);
   const setSession = useAuthStore((s) => s.setSession);
-  const searchParams = useSearchParams();
-  const [username, setUsername] = useState('');
+
+  const [username, setUsername] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return window.localStorage.getItem(REMEMBER_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(() => {
-    const reason = searchParams.get('reason');
+    if (typeof window === 'undefined') return '';
+    const reason = new URLSearchParams(window.location.search).get('reason');
     if (reason === 'mobile_blocked') {
-      return locale === 'fa'
-        ? 'این نقش اجازه ورود از موبایل را ندارد'
-        : 'This role cannot log in from mobile';
+      return tx('این حساب اجازه ورود از موبایل را ندارد', 'This account cannot log in from mobile');
     }
     if (reason === 'network_blocked') {
-      return locale === 'fa'
-        ? 'این نقش فقط از شبکه داخلی شرکت قابل استفاده است'
-        : 'This role is limited to the company network';
+      return tx('ورود فقط از IP مجاز این نقش امکان‌پذیر است', 'Login is only allowed from this role’s permitted IP');
     }
     return '';
   });
@@ -55,6 +69,13 @@ export function LoginForm() {
         return;
       }
 
+      try {
+        if (remember) window.localStorage.setItem(REMEMBER_KEY, username.trim());
+        else window.localStorage.removeItem(REMEMBER_KEY);
+      } catch {
+        /* ignore */
+      }
+
       setSession({
         role: data.user?.role,
         email: data.user?.email,
@@ -69,114 +90,181 @@ export function LoginForm() {
   };
 
   return (
-    <div
-      className="relative flex min-h-[100dvh] flex-col bg-[#f7fafb]"
-      dir={dir}
-      style={{
-        backgroundImage:
-          'radial-gradient(ellipse 80% 50% at 50% -10%, rgba(15,118,110,0.08), transparent), linear-gradient(180deg, #ffffff 0%, #f3f7f8 100%)',
-      }}
-    >
+    <div className="relative min-h-[100dvh] overflow-hidden bg-[var(--background)] text-[var(--text-primary)]" dir={dir}>
       <LocaleEffects />
 
-      <header className="flex items-center justify-end px-5 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
-        <button
-          type="button"
-          onClick={toggleLocale}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 shadow-sm"
-        >
-          <Globe2 className="h-3.5 w-3.5" />
-          {locale === 'fa' ? 'EN' : 'FA'}
-        </button>
-      </header>
+      <button
+        type="button"
+        onClick={toggleLocale}
+        className="absolute start-4 top-[max(1rem,env(safe-area-inset-top))] z-20 inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--surface-secondary)] sm:start-6"
+      >
+        <Globe2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+        {locale === 'fa' ? 'EN' : 'FA'}
+      </button>
 
-      <main className="flex flex-1 flex-col items-center justify-center px-5 py-8 sm:px-8">
-        <div className="mb-8 flex w-full max-w-[440px] flex-col items-center text-center">
-          <div className="flex items-end justify-center gap-6 sm:gap-8">
-            <CompanyLogo company="turkmen" size="xl" className="login-logo" />
-            <CompanyLogo company="arya" size="xl" className="login-logo" />
+      <div className="relative z-10 mx-auto grid min-h-[100dvh] max-w-6xl items-center gap-6 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:gap-10 lg:px-10 lg:py-12">
+        {/* Login card — no company switch */}
+        <div className="order-1 mx-auto w-full max-w-[420px] lg:mx-0 lg:justify-self-end">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-6 sm:p-8">
+            <div className="mb-6 flex flex-col items-center text-center">
+              <div className="relative mb-3 h-14 w-[5.5rem]">
+                <Image
+                  src={ARYA_LOGO_SRC}
+                  alt={tx('آزیا آریا', 'Azya Aria')}
+                  fill
+                  className="object-contain"
+                  sizes="88px"
+                  priority
+                />
+              </div>
+              <h1 className="text-xl font-extrabold tracking-tight text-[var(--text-primary)]">
+                {tx('ورود به سیستم', 'Sign in')}
+              </h1>
+              <p className="mt-1.5 text-sm text-[var(--text-muted)]">
+                {tx('حساب سازمانی خود را وارد کنید', 'Enter your organization account')}
+              </p>
+            </div>
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              {error ? (
+                <div className="rounded-lg border border-[var(--danger)]/25 bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]">
+                  {error}
+                </div>
+              ) : null}
+
+              <div className="space-y-1.5">
+                <label htmlFor="username" className="block text-sm font-medium text-[var(--text-secondary)]">
+                  {t('username')}
+                </label>
+                <div className="relative">
+                  <UserRound className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    id="username"
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    required
+                    disabled={loading}
+                    dir="ltr"
+                    autoComplete="username"
+                    className="h-12 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] pe-3 ps-11 text-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--focus-ring)]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="password" className="block text-sm font-medium text-[var(--text-secondary)]">
+                  {t('password')}
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    disabled={loading}
+                    dir="ltr"
+                    autoComplete="current-password"
+                    className="h-12 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] pe-11 ps-11 text-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--focus-ring)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-[var(--text-muted)] hover:text-[var(--accent)]"
+                    aria-label={showPassword ? t('hidePassword') : t('showPassword')}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <button type="button" className="font-medium text-[var(--accent)] hover:underline">
+                  {tx('رمز را فراموش کرده‌اید؟', 'Forgot password?')}
+                </button>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                    className="rounded border-[var(--input-border)] accent-[var(--accent)]"
+                  />
+                  {tx('مرا به خاطر بسپار', 'Remember me')}
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-[var(--accent)] text-sm font-bold text-[var(--accent-foreground)] transition hover:bg-[var(--accent-hover)] disabled:opacity-60"
+              >
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
+                {loading ? t('loggingIn') : tx('ورود به سیستم', 'Sign in')}
+                {!loading ? (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--surface)]/15">
+                    <ArrowRight className="h-3.5 w-3.5" style={{ transform: dir === 'rtl' ? 'rotate(180deg)' : undefined }} />
+                  </span>
+                ) : null}
+              </button>
+            </form>
           </div>
-          <p className="mt-5 text-lg font-extrabold tracking-tight text-slate-900">{t('appName')}</p>
-          <p className="mt-1 text-sm text-slate-500">{t('appTagline')}</p>
-          <p className="mt-3 text-xs leading-6 text-slate-400">
-            {t('companyArya')}
-            <span className="mx-2 text-slate-300">·</span>
-            {t('companyTurkmen')}
-          </p>
+
+          {/* Mobile-only compact brand strip */}
+          <div className="mt-6 flex items-center justify-center gap-4 lg:hidden">
+            <div className="relative h-10 w-20">
+              <Image src={ARYA_LOGO_SRC} alt="" fill className="object-contain" sizes="80px" />
+            </div>
+            <span className="h-8 w-px bg-[var(--border)]" />
+            <div className="relative h-10 w-20">
+              <Image src={TURKMEN_LOGO_SRC} alt="" fill className="object-contain" sizes="80px" />
+            </div>
+          </div>
         </div>
 
-        <div className="w-full max-w-[400px] rounded-2xl border border-slate-200/90 bg-white p-6 shadow-[0_12px_40px_-18px_rgba(15,23,42,0.25)] sm:p-8">
-          <h1 className="text-center text-xl font-bold text-slate-900">{t('login')}</h1>
-          <p className="mt-1 text-center text-sm text-slate-500">{t('loginUseAccount')}</p>
-
-          <form onSubmit={handleLogin} className="mt-6 space-y-4">
-            {error ? (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                {error}
-              </div>
-            ) : null}
-
-            <div className="space-y-1.5">
-              <label htmlFor="username" className="block text-sm font-medium text-slate-700">
-                {t('username')}
-              </label>
-              <Input
-                id="username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                disabled={loading}
-                dir="ltr"
-                autoComplete="username"
-                className="h-11 rounded-lg text-left"
+        {/* Brand / hero panel */}
+        <aside className="order-2 hidden min-h-[520px] flex-col justify-center lg:flex">
+          <div className="mb-6 flex items-center justify-center gap-6 xl:gap-8">
+            <div className="relative h-16 w-36 xl:h-[4.5rem] xl:w-40">
+              <Image
+                src={ARYA_LOGO_SRC}
+                alt={tx('شرکت آزیا آریا', 'Azya Aria LTD')}
+                fill
+                className="object-contain"
+                sizes="160px"
+                priority
               />
             </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700">
-                {t('password')}
-              </label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  disabled={loading}
-                  dir="ltr"
-                  autoComplete="current-password"
-                  className="h-11 rounded-lg pe-11 text-left"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-slate-400"
-                  aria-label={showPassword ? t('hidePassword') : t('showPassword')}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+            <span className="h-12 w-px bg-[var(--border)]" />
+            <div className="relative h-16 w-36 xl:h-[4.5rem] xl:w-40">
+              <Image
+                src={TURKMEN_LOGO_SRC}
+                alt={tx('ترکمن پترولیوم', 'Turkmen Petroleum')}
+                fill
+                className="object-contain"
+                sizes="160px"
+                priority
+              />
             </div>
+          </div>
 
-            <Button type="submit" className="h-11 w-full rounded-lg font-semibold" disabled={loading}>
-              {loading ? (
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  {t('loggingIn')}
-                </span>
-              ) : (
-                t('login')
-              )}
-            </Button>
-          </form>
-        </div>
-
-        <p className="mt-8 max-w-sm text-center text-xs leading-5 text-slate-400">
-          {t('loginBrandLine')}
-        </p>
-      </main>
+          <div className="relative mx-auto w-full max-w-lg overflow-hidden">
+            <div className="relative aspect-[4/3] w-full">
+              <Image
+                src={HERO_SRC}
+                alt=""
+                fill
+                className="object-contain object-center"
+                sizes="(max-width: 1200px) 50vw, 520px"
+                priority
+              />
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

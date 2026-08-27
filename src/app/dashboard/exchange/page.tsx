@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Eye, Phone, Plus, Trash2 } from 'lucide-react';
@@ -17,7 +17,6 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { TableEmpty } from '@/components/shared/table-empty';
 import {
@@ -62,11 +61,7 @@ export default function ExchangePage() {
   const addToList = useOpsStore((s) => s.addToList);
   const removeFromList = useOpsStore((s) => s.removeFromList);
   const searchParams = useSearchParams();
-  const [createOpen, setCreateOpen] = useState(false);
-
-  useEffect(() => {
-    if (searchParams.get('new') === '1') setCreateOpen(true);
-  }, [searchParams]);
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
 
   const rows = useMemo(
     () => items.filter((e) => matchesCompany(e.company, company)),
@@ -217,12 +212,12 @@ export default function ExchangePage() {
         <>
           <Link href={`/dashboard/exchange/${house.id}`}>
             <Button size="sm" variant="outline">
-              <Eye className="ml-2 h-4 w-4" />
+              <Eye className="me-2 h-4 w-4" />
               {t('details')}
             </Button>
           </Link>
           <Button size="sm" variant="outline" className="text-rose-700" onClick={() => deleteHouse(house)}>
-            <Trash2 className="ml-2 h-4 w-4" />
+            <Trash2 className="me-2 h-4 w-4" />
             {t('delete')}
           </Button>
         </>
@@ -255,12 +250,11 @@ export default function ExchangePage() {
                 kind: kindLabel(r.kind, locale),
               }))}
             />
-            <CompanySwitcher />
             <Link href="/dashboard/finance/banks">
               <Button variant="outline">{tx('بانک‌ها', 'Banks')}</Button>
             </Link>
             <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="ml-2 h-4 w-4" />
+              <Plus className="me-2 h-4 w-4" />
               {tx('حساب جدید', 'New account')}
             </Button>
           </>
@@ -268,7 +262,7 @@ export default function ExchangePage() {
       />
 
       <div className="grid gap-3 md:grid-cols-2">
-        <Card className="overflow-hidden rounded-[22px] border-emerald-200 bg-emerald-50/50">
+        <Card className="overflow-hidden rounded-2xl border-emerald-200 bg-emerald-50/50">
           <CardContent className="p-5">
             <p className="text-sm font-bold text-emerald-900">
               {tx('جمله طلب بالای صرافی‌ها', 'Total claims on exchangers')}
@@ -284,7 +278,7 @@ export default function ExchangePage() {
             </p>
           </CardContent>
         </Card>
-        <Card className="overflow-hidden rounded-[22px] border-rose-200 bg-rose-50/50">
+        <Card className="overflow-hidden rounded-2xl border-rose-200 bg-rose-50/50">
           <CardContent className="p-5">
             <p className="text-sm font-bold text-rose-900">
               {tx('جمله باقی از صرافی‌ها', 'Total dues from exchangers')}
@@ -298,12 +292,12 @@ export default function ExchangePage() {
             <p className="mt-4 text-2xl font-extrabold num text-rose-700">
               {formatCurrency(summary.dueFromExchangers)}
             </p>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
       </div>
 
-      <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-        <div className="bg-[#1e3a5f] px-4 py-3 text-start text-lg font-bold text-white">
+      <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-bg)]">
+        <div className="bg-[var(--accent)] px-4 py-3 text-start text-lg font-bold text-[var(--accent-foreground)]">
           {tx('حساب‌های نقدی', 'Cash accounts')}
         </div>
 
@@ -311,18 +305,18 @@ export default function ExchangePage() {
           breakpoint="md"
           table={
             <div className="table-scroll">
-              <Table>
-                <TableHeader>
-                  <TableRow>
+          <Table>
+            <TableHeader>
+              <TableRow>
                     <TableHead className="w-[8%]">{tx('شماره', 'No.')}</TableHead>
                     <TableHead className="w-[34%]">{tx('طرف حساب', 'Account')}</TableHead>
                     <TableHead className="w-[14%]">{tx('نوع', 'Kind')}</TableHead>
                     <TableHead className="w-[12%]">{tx('ارز', 'Currency')}</TableHead>
                     <TableHead className="w-[16%]">{tx('بیلانس', 'Balance')}</TableHead>
                     <TableHead className="w-[16%]">{t('colActions')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
                   {summary.exchangers.length === 0 ? (
                     <TableEmpty
                       colSpan={6}
@@ -355,18 +349,18 @@ export default function ExchangePage() {
                       <TableCell />
                       <TableCell colSpan={3} className="text-slate-500">
                         {tx('موجودی خزانه', 'Treasury balance')}
-                      </TableCell>
+                  </TableCell>
                       <TableCell className="num text-slate-400">—</TableCell>
                       <TableCell />
-                    </TableRow>
+                </TableRow>
                   ) : null}
                   {summaryRow(
                     tx('موجودی صرافی با خزانه', 'Exchanger + treasury total'),
                     summary.exchangerPlusTreasury,
                     'skyStrong'
                   )}
-                </TableBody>
-              </Table>
+            </TableBody>
+          </Table>
             </div>
           }
           cards={
@@ -379,7 +373,7 @@ export default function ExchangePage() {
                 </p>
               ) : null}
               {[...summary.exchangers, ...summary.joint, ...summary.treasury].map(houseCard)}
-              <Card className="rounded-2xl border-slate-200 bg-slate-50">
+              <Card className="rounded-2xl border-[var(--border)] bg-[var(--surface-secondary)]">
                 <CardContent className="space-y-2 p-4 text-sm">
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-600">{tx('موجودی صرافی‌ها', 'Exchanger inventory')}</span>
@@ -395,14 +389,14 @@ export default function ExchangePage() {
                     <span>{tx('جمله باقی از صرافی‌ها', 'Total dues')}</span>
                     <span className="num font-bold">{formatCurrency(summary.dueFromExchangers)}</span>
                   </div>
-                  <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold">
+                  <div className="flex justify-between gap-3 border-t border-[var(--border)] pt-2 font-bold">
                     <span>{tx('موجودی صرافی با خزانه', 'Exchanger + treasury')}</span>
                     <span className={cn('num', balanceClass(summary.exchangerPlusTreasury))}>
                       {formatCurrency(summary.exchangerPlusTreasury)}
                     </span>
                   </div>
-                </CardContent>
-              </Card>
+        </CardContent>
+      </Card>
             </div>
           }
         />

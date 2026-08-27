@@ -3,6 +3,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { ModuleIcon } from '@/components/shared/module-icon';
+import { Breadcrumb, type BreadcrumbItem } from '@/components/design-system/breadcrumb';
 import { getRouteModuleMeta } from '@/lib/route-module-meta';
 import { cn } from '@/lib/utils';
 
@@ -14,6 +15,7 @@ export function PageHeader({
   icon,
   moduleKey,
   hideIcon,
+  breadcrumbs,
 }: {
   title: string;
   description?: string;
@@ -22,6 +24,7 @@ export function PageHeader({
   icon?: LucideIcon;
   moduleKey?: string;
   hideIcon?: boolean;
+  breadcrumbs?: BreadcrumbItem[];
 }) {
   const pathname = usePathname();
   const meta = getRouteModuleMeta(pathname);
@@ -29,12 +32,13 @@ export function PageHeader({
   const resolvedModuleKey = moduleKey ?? meta?.navKey;
 
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-4 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-start sm:justify-between',
-        className
-      )}
-    >
+    <header className={cn('space-y-2', className)}>
+      {breadcrumbs?.length ? <Breadcrumb items={breadcrumbs} /> : null}
+      <div
+        className={cn(
+          'flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-4 sm:flex-row sm:items-start sm:justify-between'
+        )}
+      >
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-3">
           {!hideIcon && ResolvedIcon ? (
@@ -45,14 +49,14 @@ export function PageHeader({
               className="shrink-0"
             />
           ) : null}
-          <h1 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:text-xl">
             {title}
           </h1>
         </div>
         {description ? (
           <p
             className={cn(
-              'mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-500',
+              'mt-1.5 max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]',
               !hideIcon && ResolvedIcon ? 'sm:ps-[3.25rem]' : ''
             )}
           >
@@ -65,6 +69,7 @@ export function PageHeader({
           {actions}
         </div>
       ) : null}
-    </div>
+      </div>
+    </header>
   );
 }

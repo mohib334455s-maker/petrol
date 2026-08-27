@@ -10,12 +10,18 @@ export type StockLot = {
   unit: string;
   qty: number;
   qtyOriginal: number;
+  /** Quantity sold from this lot */
+  soldQty?: number;
   unitPrice: number;
+  /** Landed cost per unit (purchase + allocated expenses) */
+  landedCostPerUnit?: number;
   reserved: number;
   contractId: number;
   contractNumber: string;
   partyId?: number;
   partyNumber?: string;
+  wagonId?: number;
+  wagonNumber?: string;
   supplierName: string;
   company: CompanyKey;
   receivedDate: string;
@@ -27,13 +33,24 @@ export type WarehouseEntity = {
   id: number;
   name: string;
   location: string;
-  /** Port / bandar for filtering (تورغندی، آقینه، …) */
+  /** Port / bandar name — must match a created port */
   port?: string;
   type: string;
   company: CompanyKey;
   capacity: number;
   /** Capacity unit: تن، کارتن، خریطه، لیتر، … */
   capacityUnit?: string;
+  notes: string;
+};
+
+export type PortEntity = {
+  id: number;
+  code: string;
+  name: string;
+  nameEn?: string;
+  country?: string;
+  company: CompanyKey;
+  status: 'active' | 'inactive';
   notes: string;
 };
 

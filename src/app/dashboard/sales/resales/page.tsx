@@ -11,13 +11,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import { jalaliFromIso } from '@/lib/customer-resale';
 import { useOpsStore } from '@/lib/ops-store';
 import { useI18n } from '@/lib/i18n/store';
 import { balanceClass, formatCurrency, formatNumber } from '@/lib/utils';
+import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 export default function SalesResalesPage() {
   const { tx } = useI18n();
@@ -26,24 +26,27 @@ export default function SalesResalesPage() {
   const profit = rows.reduce((s, r) => s + r.totalProfit, 0);
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <PageShell>
       <PageHeader
         title={tx('فروش مجدد از موجودی مشتری', 'Customer-stock resales')}
         description={tx(
           'وقتی کالا به مشتری فروخته شده و بعد بخشی از همان جنس به نرخ دیگر به شخص دیگر فروخته می‌شود.',
           'When goods already sold to a customer are taken back and sold to someone else at a new rate.'
         )}
-        actions={<CompanySwitcher />}
+        actions={null}
       />
 
-      <Card className="rounded-[22px]">
-        <CardContent className="p-4">
+      <Card className="rounded-xl border-[var(--border)] bg-[var(--surface-primary)] shadow-none">
+        <CardContent className="px-3 py-2.5">
           <p className="text-xs text-slate-500">{tx('سود / ضرر ثبت‌شده', 'Recorded profit / loss')}</p>
-          <p className={`mt-1 text-2xl font-extrabold num ${balanceClass(profit)}`}>{formatCurrency(profit)}</p>
+          <p className={`mt-0.5 text-lg font-bold num ${balanceClass(profit)}`}>{formatCurrency(profit)}</p>
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden rounded-[22px]">
+      <SectionCard padding="none" className="overflow-hidden">
+        <div className="p-4">
+          <TableToolbar title={tx('فروش‌های مجدد', 'Resale list')} count={rows.length} />
+        </div>
         <ResponsiveData
           table={
             <div className="table-scroll">
@@ -126,7 +129,7 @@ export default function SalesResalesPage() {
                 ))
           }
         />
-      </Card>
-    </div>
+      </SectionCard>
+    </PageShell>
   );
 }

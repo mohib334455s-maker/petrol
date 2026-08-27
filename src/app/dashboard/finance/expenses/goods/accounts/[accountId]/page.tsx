@@ -56,12 +56,12 @@ export default function GoodsExpenseAccountPage({
         backLabel={tx('برگشت به صفحه', 'Back to page')}
         actions={
           <Button type="button" size="sm" onClick={() => setOpen(true)}>
-            <Plus className="ml-2 h-4 w-4" />
+            <Plus className="me-2 h-4 w-4" />
             {tx('ثبت مصرف', 'Record expense')}
           </Button>
         }
       />
-      <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-bg)]">
         <ExpenseLedgerTable rows={rows} />
       </div>
       <ExpenseEntryDialog

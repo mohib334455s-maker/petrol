@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
@@ -25,19 +24,31 @@ import { useOpsStore } from '@/lib/ops-store';
 import type { PurchaseInvoice, PurchaseStatus } from '@/lib/purchase-flow';
 import { formatCurrency } from '@/lib/utils';
 import { FlowLinks, PURCHASE_FLOW_STEPS } from '@/components/shared/flow-links';
-import { BrandDocumentHeader, CompanyLogo } from '@/components/brand/company-logo';
 
 export default function PurchaseInvoicesPage() {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const companyName = useCompanyName();
   const { company } = useCompanyStore();
   const invoices = useOpsStore((s) => s.purchaseInvoices);
+  const companyPurchases = useOpsStore((s) => s.companyPurchases);
   const updateInvoice = useOpsStore((s) => s.updatePurchaseInvoice);
+  const createFromCp = useOpsStore((s) => s.createPurchaseInvoiceFromCompanyPurchase);
   const [editing, setEditing] = useState<PurchaseInvoice | null>(null);
 
   const rows = useMemo(
     () => invoices.filter((i) => matchesCompany(i.company, company)),
     [invoices, company]
+  );
+
+  const pendingCp = useMemo(
+    () =>
+      companyPurchases.filter(
+        (p) =>
+          matchesCompany(p.company, company) &&
+          p.status !== 'cancelled' &&
+          !invoices.some((i) => i.companyPurchaseId === p.id && i.status !== 'cancelled')
+      ),
+    [companyPurchases, invoices, company]
   );
 
   return (
@@ -47,12 +58,6 @@ export default function PurchaseInvoicesPage() {
           ...s,
           active: s.href === '/dashboard/purchases/invoices',
         }))}
-      />
-
-      <BrandDocumentHeader
-        company={company}
-        title={t('invTitle')}
-        subtitle={t('invDesc')}
       />
 
       <PageHeader
@@ -78,17 +83,40 @@ export default function PurchaseInvoicesPage() {
               ]}
               rows={rows}
             />
-            <CompanySwitcher />
           </>
         }
       />
 
-      <p className="text-sm text-slate-500">{t('invoicesAutoCreated')}</p>
+      <p className="text-sm text-slate-500">
+        {tx(
+          'بل خرید از خریداری شرکت ساخته می‌شود و همان Ref زنجیره را نگه می‌دارد.',
+          'Invoices are created from company purchases and keep the shared chain Ref.'
+        )}
+      </p>
 
-      <Card className="overflow-hidden rounded-2xl border-slate-200 shadow-none">
-        <CardHeader className="flex flex-row items-center justify-between gap-3 pb-2">
+      {pendingCp.length > 0 ? (
+        <Card className="rounded-2xl border-amber-200 bg-amber-50/40 shadow-none">
+          <CardContent className="flex flex-wrap items-center gap-2 p-4">
+            <span className="text-sm font-semibold text-amber-900">
+              {tx('آماده صدور بل:', 'Ready to invoice:')}
+            </span>
+            {pendingCp.map((p) => (
+              <Button
+                key={p.id}
+                size="sm"
+                variant="outline"
+                onClick={() => createFromCp(p.id)}
+              >
+                {p.number} → {t('invTitle')}
+              </Button>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card className="overflow-hidden rounded-xl border-[var(--border)] shadow-none">
+        <CardHeader className="pb-2">
           <CardTitle className="text-base">{t('invTitle')}</CardTitle>
-          <CompanyLogo company={company} size="sm" />
         </CardHeader>
         <CardContent className="px-0 pb-4 lg:pb-0">
           <ResponsiveData
@@ -99,6 +127,7 @@ export default function PurchaseInvoicesPage() {
                     <TableRow>
                       <TableHead>{t('colSupplier')}</TableHead>
                       <TableHead>{t('colInvoice')}</TableHead>
+                      <TableHead>{tx('مرجع', 'Ref')}</TableHead>
                       <TableHead>{t('colLinkedOrder')}</TableHead>
                       <TableHead>{t('colDate')}</TableHead>
                       <TableHead>{t('colDueDate')}</TableHead>
@@ -123,6 +152,9 @@ export default function PurchaseInvoicesPage() {
                         </TableCell>
                         <TableCell className="num font-semibold">
                           {r.code || t('invoicePendingNo')}
+                        </TableCell>
+                        <TableCell className="num text-xs text-slate-500">
+                          {r.chainRef || r.poCode}
                         </TableCell>
                         <TableCell>
                           <Link href="/dashboard/purchases" className="num text-[var(--brand)] hover:underline">

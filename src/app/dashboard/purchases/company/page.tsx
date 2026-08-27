@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Plus } from 'lucide-react';
@@ -16,7 +16,6 @@ import {
 } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/page-header';
 import { ExportButtons } from '@/components/shared/export-buttons';
-import { CompanySwitcher } from '@/components/layout/company-switcher';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
@@ -36,7 +35,7 @@ function CompanyPurchasesInner() {
   const orders = useOpsStore((s) => s.purchaseOrders);
   const rowsAll = useOpsStore((s) => s.companyPurchases);
   const createFromOrder = useOpsStore((s) => s.createCompanyPurchaseFromOrder);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => Boolean(searchParams.get('fromOrder')));
 
   const rows = useMemo(
     () => rowsAll.filter((p) => matchesCompany(p.company, company)),
@@ -45,21 +44,18 @@ function CompanyPurchasesInner() {
 
   const eligible = useMemo(
     () =>
-      orders.filter(
-        (o) =>
-          o.status !== 'cancelled' &&
-          o.status !== 'completed' &&
-          matchesCompany(o.company, company) &&
-          !rowsAll.some((p) => p.purchaseOrderId === o.id && p.status !== 'cancelled')
-      ),
+      orders.filter((o) => {
+        if (o.status !== 'approved' && o.status !== 'completed') return false;
+        if (!matchesCompany(o.company, company)) return false;
+        const received = rowsAll
+          .filter((p) => p.purchaseOrderId === o.id && p.status !== 'cancelled')
+          .reduce((s, p) => s + (Number(p.receivedQty ?? p.qty) || 0), 0);
+        return received < o.qty - 0.0001;
+      }),
     [orders, rowsAll, company]
   );
 
   const fromOrder = searchParams.get('fromOrder');
-  useEffect(() => {
-    if (fromOrder && eligible.some((o) => String(o.id) === fromOrder)) setOpen(true);
-  }, [fromOrder, eligible]);
-
   const totals = useMemo(
     () =>
       rows.reduce(
@@ -107,7 +103,6 @@ function CompanyPurchasesInner() {
               ]}
               rows={rows}
             />
-            <CompanySwitcher />
             <Button onClick={() => setOpen(true)} disabled={eligible.length === 0}>
               <Plus className="ms-2 h-4 w-4" />
               {t('createFromOrder')}
@@ -195,7 +190,7 @@ function CompanyPurchasesInner() {
                       </TableRow>
                     ))}
                     {rows.length > 0 ? (
-                      <TableRow className="bg-slate-50 font-semibold">
+                      <TableRow className="bg-[var(--surface-secondary)] font-semibold">
                         <TableCell colSpan={8}>{t('colAmount')}</TableCell>
                         <TableCell className="num">{formatCurrency(totals.amount)}</TableCell>
                         <TableCell colSpan={2} />

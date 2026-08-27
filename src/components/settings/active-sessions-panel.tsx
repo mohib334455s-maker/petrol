@@ -44,6 +44,7 @@ export function ActiveSessionsPanel() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch synchronizes remote presence state.
     void load();
     const id = window.setInterval(load, 20_000);
     return () => window.clearInterval(id);
@@ -62,14 +63,14 @@ export function ActiveSessionsPanel() {
   };
 
   return (
-    <Card className="overflow-hidden rounded-[24px] border-teal-200 shadow-none">
-      <div className="border-b border-teal-100 bg-gradient-to-r from-teal-50/90 to-emerald-50/50 px-6 py-5">
+    <Card className="overflow-hidden rounded-xl border-[var(--accent)]/30 shadow-none">
+      <div className="border-b border-[var(--accent)]/20 bg-[var(--surface-secondary)] px-6 py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-extrabold text-slate-900">
+            <h2 className="text-base font-extrabold text-[var(--text-primary)]">
               {tx('کاربران آنلاین', 'Online users')}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
               {tx(
                 'چه کسی الان در سیستم است و از کدام IP / دستگاه',
                 'Who is active now and from which IP / device'
@@ -91,19 +92,19 @@ export function ActiveSessionsPanel() {
         </div>
       </div>
       <CardContent className="p-0">
-        <div className="grid gap-0 sm:grid-cols-3 sm:divide-x sm:divide-slate-100 rtl:sm:divide-x-reverse">
-          <div className="border-b border-slate-100 p-5 sm:border-b-0">
-            <p className="text-xs font-medium text-slate-500">{tx('آنلاین', 'Online now')}</p>
-            <p className="mt-2 text-3xl font-extrabold num text-teal-700">{sessions.length}</p>
+        <div className="grid gap-0 sm:grid-cols-3 sm:divide-x sm:divide-[var(--border-subtle)] rtl:sm:divide-x-reverse">
+          <div className="border-b border-[var(--border-subtle)] p-5 sm:border-b-0">
+            <p className="text-xs font-medium text-[var(--text-muted)]">{tx('آنلاین', 'Online now')}</p>
+            <p className="mt-2 text-3xl font-extrabold num text-[var(--accent)]">{sessions.length}</p>
           </div>
-          <div className="border-b border-slate-100 p-5 sm:border-b-0">
-            <p className="text-xs font-medium text-slate-500">{tx('موبایل', 'Mobile')}</p>
+          <div className="border-b border-[var(--border-subtle)] p-5 sm:border-b-0">
+            <p className="text-xs font-medium text-[var(--text-muted)]">{tx('موبایل', 'Mobile')}</p>
             <p className="mt-2 text-3xl font-extrabold num text-amber-700">
               {sessions.filter((s) => s.isMobile).length}
             </p>
           </div>
           <div className="p-5">
-            <p className="text-xs font-medium text-slate-500">{tx('شبکه شرکت', 'Company LAN')}</p>
+            <p className="text-xs font-medium text-[var(--text-muted)]">{tx('شبکه شرکت', 'Company LAN')}</p>
             <p className="mt-2 text-3xl font-extrabold num text-sky-700">
               {
                 sessions.filter(
@@ -118,21 +119,21 @@ export function ActiveSessionsPanel() {
           </div>
         </div>
 
-        <div className="overflow-x-auto border-t border-slate-100">
+        <div className="overflow-x-auto border-t border-[var(--border-subtle)]">
           <table className="w-full min-w-[640px] text-sm">
             <thead>
-              <tr className="border-b bg-slate-50 text-center">
-                <th className="px-4 py-3 font-bold text-slate-700">{tx('کاربر', 'User')}</th>
-                <th className="px-4 py-3 font-bold text-slate-700">{tx('نقش', 'Role')}</th>
-                <th className="px-4 py-3 font-bold text-slate-700">IP</th>
-                <th className="px-4 py-3 font-bold text-slate-700">{tx('دستگاه', 'Device')}</th>
-                <th className="px-4 py-3 font-bold text-slate-700">{tx('آخرین فعالیت', 'Last seen')}</th>
+              <tr className="border-b bg-[var(--surface-secondary)] text-center">
+                <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">{tx('کاربر', 'User')}</th>
+                <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">{tx('نقش', 'Role')}</th>
+                <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">IP</th>
+                <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">{tx('دستگاه', 'Device')}</th>
+                <th className="px-4 py-3 font-bold text-[var(--text-secondary)]">{tx('آخرین فعالیت', 'Last seen')}</th>
               </tr>
             </thead>
             <tbody>
               {sessions.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={5} className="px-4 py-10 text-center text-[var(--text-muted)]">
                     {loading
                       ? tx('در حال بارگذاری…', 'Loading…')
                       : tx('فعلاً کاربر آنلاینی نیست', 'No online users right now')}
@@ -142,8 +143,8 @@ export function ActiveSessionsPanel() {
                 sessions.map((s) => (
                   <tr key={s.sessionId} className="border-b last:border-0">
                     <td className="px-4 py-3 text-center">
-                      <p className="font-semibold text-slate-900">{s.fullName || s.email}</p>
-                      <p className="text-[11px] text-slate-500">{s.email}</p>
+                      <p className="font-semibold text-[var(--text-primary)]">{s.fullName || s.email}</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">{s.email}</p>
                     </td>
                     <td className="px-4 py-3 text-center">
                       <Badge variant="info">{s.role}</Badge>
@@ -162,10 +163,10 @@ export function ActiveSessionsPanel() {
                             {tx('دسکتاپ', 'Desktop')}
                           </>
                         )}
-                        <Wifi className="ms-1 h-3 w-3 text-slate-400" />
+                        <Wifi className="ms-1 h-3 w-3 text-[var(--text-muted)]" />
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-center num text-xs text-slate-600">
+                    <td className="px-4 py-3 text-center num text-xs text-[var(--text-secondary)]">
                       {formatTime(s.lastSeenAt)}
                     </td>
                   </tr>

@@ -19,7 +19,7 @@ export function MobileNav() {
   const { t } = useI18n();
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-8px_24px_rgba(15,23,42,0.06)] backdrop-blur-md lg:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface-elevated)] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 lg:hidden">
       <div className="grid grid-cols-5">
         {items.map((item) => {
           const Icon = item.icon;
@@ -32,13 +32,13 @@ export function MobileNav() {
               href={item.href}
               className={cn(
                 'flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition',
-                active ? 'text-teal-600' : 'text-slate-400'
+                active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
               )}
             >
               <span
                 className={cn(
                   'flex h-8 w-8 items-center justify-center rounded-xl',
-                  active ? 'bg-teal-50' : ''
+                  active ? 'bg-[var(--accent-soft)]' : ''
                 )}
               >
                 <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -50,7 +50,7 @@ export function MobileNav() {
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-slate-400"
+          className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium text-[var(--text-muted)]"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-xl">
             <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.75} />
