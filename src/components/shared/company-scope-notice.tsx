@@ -28,11 +28,11 @@ export function CompanyScopeNotice({
   const companyAccess = useAuthStore((s) => s.companyAccess) as CompanyAccess;
   const company = value ?? headerCompany;
   const options = allowedCompanyFilters(companyAccess);
-  const canSwitch = showSwitcher && options.length > 1 && Boolean(onCompanyChange);
+  const canSwitch = showSwitcher && options.length > 1;
 
   const setCompany = (next: CompanyFilter) => {
+    setHeaderCompany(next);
     onCompanyChange?.(next);
-    if (!onCompanyChange) setHeaderCompany(next);
   };
 
   const name = companyBrandName(company, locale === 'en' ? 'en' : 'fa');

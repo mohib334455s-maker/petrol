@@ -87,6 +87,7 @@ export type RepresentativeRecord = {
   lastTxn: string;
   goods: Record<string, number>;
   notes: string;
+  company?: CompanyKey;
 };
 
 export const representatives: RepresentativeRecord[] = [];

@@ -14,7 +14,7 @@ export type RecordCompany = 'arya' | 'turkmen';
 
 export const COMPANY_LABELS: Record<CompanyFilter, string> = {
   arya: 'آزیا آریا لمتید',
-  turkmen: 'ترکمن پطرولیم',
+  turkmen: 'ترکمن پترولیم',
 };
 
 interface CompanyState {

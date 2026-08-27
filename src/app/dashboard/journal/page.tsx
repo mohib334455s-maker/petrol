@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
   Link2,
+  Pencil,
   Search,
+  Trash2,
   Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -43,6 +45,7 @@ import { txnStatusLabel, txnStatusTone } from '@/lib/journal/txn-status-labels';
 import { txnTypeMeta, type TransactionType } from '@/lib/transactions/types';
 import { cn, formatCurrency, formatNumber } from '@/lib/utils';
 import type { BusinessTransaction } from '@/lib/transactions/types';
+import { voidTransactionViaApi } from '@/lib/api/transactions-client';
 
 function shiftIso(iso: string, days: number) {
   const d = parseIsoDate(iso);
@@ -59,7 +62,62 @@ function typeBadgeClass(type: TransactionType) {
   return 'bg-[var(--surface-secondary)] text-[var(--text-secondary)]';
 }
 
-export default function JournalPage() {
+function mapApiTxn(
+  r: Record<string, unknown>,
+  company: BusinessTransaction['company'],
+  customers: Array<{ id: number; name: string }>,
+  suppliers: Array<{ id: number; name: string }>
+): BusinessTransaction {
+  const customerId = r.customerId != null ? Number(r.customerId) : undefined;
+  const supplierId = r.supplierId != null ? Number(r.supplierId) : undefined;
+  const txnType = String(r.transactionType || r.type || '') as BusinessTransaction['transactionType'];
+  return {
+    id: Number(r.id),
+    transactionNumber: String(r.transactionNumber || ''),
+    transactionType: txnType,
+    status: (r.status as BusinessTransaction['status']) || 'posted',
+    company: (r.companyKey as BusinessTransaction['company']) || company,
+    transactionDate: String(r.transactionDate || r.date || '').slice(0, 10),
+    amount: Number(r.amount || 0),
+    currency: String(r.currency || 'USD'),
+    description: String(r.description || ''),
+    customerId,
+    customerName:
+      r.customerName != null
+        ? String(r.customerName)
+        : customerId
+          ? customers.find((c) => c.id === customerId)?.name
+          : undefined,
+    supplierId,
+    supplierName:
+      r.supplierName != null
+        ? String(r.supplierName)
+        : supplierId
+          ? suppliers.find((s) => s.id === supplierId)?.name
+          : undefined,
+    contractId: r.contractId != null ? Number(r.contractId) : undefined,
+    partyId: r.partyId != null ? Number(r.partyId) : undefined,
+    warehouseId: r.warehouseId != null ? Number(r.warehouseId) : undefined,
+    paymentLines: [],
+    allocations: [],
+    createdBy: String(r.createdBy || ''),
+    createdAt: String(r.createdAt || ''),
+    postedAt: r.postedAt ? String(r.postedAt) : undefined,
+    updatedAt: String(r.updatedAt || r.createdAt || ''),
+  };
+}
+
+function JournalFallback() {
+  return (
+    <PageShell>
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] px-4 py-16 text-center text-sm text-[var(--text-muted)]">
+        در حال باز کردن روزنامچه…
+      </div>
+    </PageShell>
+  );
+}
+
+function JournalPageInner() {
   const { tx, locale } = useI18n();
   const isFa = locale !== 'en';
   const searchParams = useSearchParams();
@@ -71,63 +129,25 @@ export default function JournalPage() {
   const parties = useOpsStore((s) => (s.lists.parties ?? []) as Array<{ id?: number; number?: string; name?: string }>);
   const reverseTxn = useOpsStore((s) => s.reverseBusinessTransaction);
   const [apiTxns, setApiTxns] = useState<BusinessTransaction[]>([]);
+  const [dayIso, setDayIso] = useState(todayIso());
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     void (async () => {
       try {
         const res = await fetch(
-          `/api/transactions?companyKey=${company}&limit=100`,
+          `/api/transactions?companyKey=${company}&date=${dayIso}&limit=300`,
           { credentials: 'include' }
         );
         if (!res.ok) return;
         const json = await res.json();
         const rows = (json.data || []) as Array<Record<string, unknown>>;
-        setApiTxns(
-          rows.map((r) => {
-            const customerId = r.customerId != null ? Number(r.customerId) : undefined;
-            const supplierId = r.supplierId != null ? Number(r.supplierId) : undefined;
-            const txnType = String(r.transactionType || r.type || '') as BusinessTransaction['transactionType'];
-            return {
-              id: Number(r.id),
-              transactionNumber: String(r.transactionNumber || ''),
-              transactionType: txnType,
-              status: (r.status as BusinessTransaction['status']) || 'posted',
-              company: (r.companyKey as BusinessTransaction['company']) || company,
-              transactionDate: String(r.transactionDate || r.date || '').slice(0, 10),
-              amount: Number(r.amount || 0),
-              currency: String(r.currency || 'USD'),
-              description: String(r.description || ''),
-              customerId,
-              customerName:
-                r.customerName != null
-                  ? String(r.customerName)
-                  : customerId
-                    ? customers.find((c) => c.id === customerId)?.name
-                    : undefined,
-              supplierId,
-              supplierName:
-                r.supplierName != null
-                  ? String(r.supplierName)
-                  : supplierId
-                    ? suppliers.find((s) => s.id === supplierId)?.name
-                    : undefined,
-              contractId: r.contractId != null ? Number(r.contractId) : undefined,
-              partyId: r.partyId != null ? Number(r.partyId) : undefined,
-              warehouseId: r.warehouseId != null ? Number(r.warehouseId) : undefined,
-              paymentLines: [],
-              allocations: [],
-              createdBy: String(r.createdBy || ''),
-              createdAt: String(r.createdAt || ''),
-              postedAt: r.postedAt ? String(r.postedAt) : undefined,
-              updatedAt: String(r.updatedAt || r.createdAt || ''),
-            };
-          })
-        );
+        setApiTxns(rows.map((r) => mapApiTxn(r, company, customers, suppliers)));
       } catch {
         /* offline */
       }
     })();
-  }, [company, customers, suppliers]);
+  }, [company, dayIso, customers, suppliers, reloadTick]);
 
   const urlType = searchParams.get('type');
   const urlContractId = searchParams.get('contractId') || undefined;
@@ -140,7 +160,6 @@ export default function JournalPage() {
     return Array.from(byId.values()).sort((a, b) => b.id - a.id);
   }, [txns, apiTxns]);
 
-  const [dayIso, setDayIso] = useState(todayIso());
   const [activeType, setActiveType] = useState<TransactionType>(() => {
     if (urlType && journalActionDef(urlType as TransactionType)) {
       return urlType as TransactionType;
@@ -151,6 +170,7 @@ export default function JournalPage() {
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [saveAndNew, setSaveAndNew] = useState(true);
   const [drawerTxnId, setDrawerTxnId] = useState<number | null>(null);
+  const [editingTxn, setEditingTxn] = useState<BusinessTransaction | null>(null);
   const [flash, setFlash] = useState('');
 
   const dayDate = parseIsoDate(dayIso);
@@ -158,6 +178,7 @@ export default function JournalPage() {
   const dayGregorian = formatGregorian(dayDate);
   const dayWeekday = formatJalaliWeekday(dayDate);
   const primaryDate = calendarType === 'jalali' ? dayJalali : dayGregorian;
+  const isToday = dayIso === todayIso();
 
   const companyTxns = useMemo(
     () =>
@@ -165,7 +186,8 @@ export default function JournalPage() {
         (t) =>
           matchesCompany(t.company, company) &&
           t.transactionDate === dayIso &&
-          t.status !== 'voided'
+          t.status !== 'voided' &&
+          t.status !== 'reversed'
       ),
     [mergedTxns, company, dayIso]
   );
@@ -229,6 +251,34 @@ export default function JournalPage() {
     document.getElementById('journal-entry')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const startEdit = (t: BusinessTransaction) => {
+    setEditingTxn(t);
+    setActiveType(t.transactionType);
+    setDayIso(t.transactionDate);
+    scrollToForm();
+  };
+
+  const deleteTxn = async (t: BusinessTransaction) => {
+    const ok = window.confirm(
+      tx(
+        `حذف «${t.transactionNumber}»؟ این عمل برگشت‌پذیر نیست.`,
+        `Delete “${t.transactionNumber}”? This cannot be undone.`
+      )
+    );
+    if (!ok) return;
+    const api = await voidTransactionViaApi(t.id);
+    reverseTxn(t.id, 'journal-user');
+    if (!api.ok) {
+      setFlash(api.error || tx('حذف انجام نشد', 'Delete failed'));
+    } else {
+      setFlash(tx('ثبت حذف شد', 'Entry deleted'));
+      setApiTxns((prev) => prev.filter((x) => x.id !== t.id));
+      setReloadTick((n) => n + 1);
+    }
+    if (editingTxn?.id === t.id) setEditingTxn(null);
+    window.setTimeout(() => setFlash(''), 2500);
+  };
+
   return (
     <PageShell className="journal-page space-y-4">
       <PageHeader
@@ -265,7 +315,6 @@ export default function JournalPage() {
         }
       />
 
-      {/* Day strip */}
       <section className="journal-day-strip rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
@@ -273,10 +322,31 @@ export default function JournalPage() {
               {tx('تاریخ ثبت', 'Posting date')}
             </h2>
             <p className="journal-section-hint mt-0.5 text-xs leading-5 text-[var(--text-muted)]">
-              {tx('همه عملیات زیر به این روز ثبت می‌شوند', 'All entries below post to this day')}
+              {tx(
+                'به هر روز بروید، ثبت‌ها را ببینید و ویرایش یا حذف کنید',
+                'Jump to any day, review entries, then edit or delete'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-xl"
+              onClick={() => setDayIso(shiftIso(dayIso, -30))}
+            >
+              {tx('۱ ماه قبل', '−1 month')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-xl"
+              onClick={() => setDayIso(shiftIso(dayIso, -7))}
+            >
+              {tx('۱ هفته قبل', '−1 week')}
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -309,7 +379,7 @@ export default function JournalPage() {
             </Button>
             <Button
               type="button"
-              variant="ghost"
+              variant={isToday ? 'ghost' : 'outline'}
               size="sm"
               className="rounded-xl text-[var(--accent)]"
               onClick={() => setDayIso(todayIso())}
@@ -332,40 +402,51 @@ export default function JournalPage() {
         </div>
       </section>
 
-      {/* Action selector + form */}
       <div className="space-y-4">
         <section className="rounded-xl border border-[var(--border)] bg-[var(--card-bg)] p-4">
           <div className="mb-3 flex items-end justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-[var(--text-primary)]">
-                {tx('عملیات سریع', 'Quick operations')}
+                {editingTxn
+                  ? tx(`ویرایش ${editingTxn.transactionNumber}`, `Edit ${editingTxn.transactionNumber}`)
+                  : tx('عملیات سریع', 'Quick operations')}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                 {tx('نوع عملیات را برای ثبت انتخاب کنید', 'Choose an operation to start an entry')}
               </p>
             </div>
           </div>
-            <JournalActionSelector value={activeType} onChange={setActiveType} />
+          <JournalActionSelector
+            value={activeType}
+            onChange={(type) => {
+              setActiveType(type);
+              if (editingTxn && editingTxn.transactionType !== type) setEditingTxn(null);
+            }}
+          />
         </section>
 
         <div id="journal-entry" className="w-full">
           <JournalEntryPanel
-          type={activeType}
-          dayIso={dayIso}
-          onDayChange={setDayIso}
-          saveAndNew={saveAndNew}
-          initialContractId={urlContractId}
-          initialPartyId={urlPartyId}
-          onSaved={(r) => {
-            if (r.ok) {
-              const book = companyBrandName(company, locale === 'en' ? 'en' : 'fa');
-              setFlash(
-                `${tx('ثبت شد در', 'Saved to')} ${book}${r.message ? `: ${r.message}` : ''}`
-              );
-              if (r.txnId) setDrawerTxnId(r.txnId);
-            } else setFlash(r.message);
-            window.setTimeout(() => setFlash(''), 2500);
-          }}
+            type={activeType}
+            dayIso={dayIso}
+            onDayChange={setDayIso}
+            saveAndNew={saveAndNew}
+            initialContractId={urlContractId}
+            initialPartyId={urlPartyId}
+            editingTxn={editingTxn}
+            onCancelEdit={() => setEditingTxn(null)}
+            onSaved={(r) => {
+              if (r.ok) {
+                const book = companyBrandName(company, locale === 'en' ? 'en' : 'fa');
+                setFlash(
+                  `${tx('ثبت شد در', 'Saved to')} ${book}${r.message ? `: ${r.message}` : ''}`
+                );
+                if (r.txnId) setDrawerTxnId(r.txnId);
+                setEditingTxn(null);
+                setReloadTick((n) => n + 1);
+              } else setFlash(r.message);
+              window.setTimeout(() => setFlash(''), 2500);
+            }}
           />
         </div>
       </div>
@@ -373,49 +454,53 @@ export default function JournalPage() {
         <p className="text-center text-sm font-medium text-[var(--accent)]">{flash}</p>
       ) : null}
 
-      {/* Today's table */}
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="journal-section-title text-sm font-extrabold text-[var(--text-primary)]">
-              {tx('تراکنش‌های امروز', "Today's transactions")}
+              {isToday
+                ? tx('تراکنش‌های امروز', "Today's transactions")
+                : tx('تراکنش‌های این روز', 'Transactions for this day')}
               <span className="ms-2 text-xs font-normal text-[var(--text-muted)]">
                 ({filtered.length})
               </span>
             </h2>
             <p className="journal-section-hint mt-0.5 text-xs leading-5 text-[var(--text-muted)]">
-              {tx('فهرست ثبت‌های همین روز — برای جزئیات روی ردیف کلیک کنید', 'Entries for this day — click a row for details')}
+              {tx(
+                'فهرست ثبت‌های همین روز — ویرایش یا حذف از ستون عملیات',
+                'Entries for this day — edit or delete from the actions column'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-            <Input
-              className="rounded-xl ps-9"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={tx('جستجو…', 'Search…')}
-            />
-          </div>
-          <select
-            className="h-10 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-          >
-            <option value="all">{tx('همه انواع', 'All types')}</option>
-            {availableTransactionTypes.map((t) => (
-              <option key={t} value={t}>
-                {typeLabel(t)}
-              </option>
-            ))}
-          </select>
+            <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+              <Input
+                className="rounded-xl ps-9"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={tx('جستجو…', 'Search…')}
+              />
+            </div>
+            <select
+              className="h-10 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+            >
+              <option value="all">{tx('همه انواع', 'All types')}</option>
+              {availableTransactionTypes.map((t) => (
+                <option key={t} value={t}>
+                  {typeLabel(t)}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
         {filtered.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[var(--border)] px-4 py-10 text-center">
             <p className="text-sm text-[var(--text-muted)]">
-              {tx('امروز هنوز تراکنشی ثبت نشده است.', 'No transactions posted for today yet.')}
+              {tx('برای این روز هنوز تراکنشی ثبت نشده است.', 'No transactions posted for this day yet.')}
             </p>
             <Button
               type="button"
@@ -440,14 +525,17 @@ export default function JournalPage() {
                   <TableHead>{tx('مبلغ / مقدار', 'Amt / Qty')}</TableHead>
                   <TableHead>{tx('وضعیت', 'Status')}</TableHead>
                   <TableHead>{tx('کاربر', 'User')}</TableHead>
-                  <TableHead />
+                  <TableHead>{tx('عملیات', 'Actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filtered.map((t) => (
                   <TableRow
                     key={t.id}
-                    className="h-10 cursor-pointer"
+                    className={cn(
+                      'h-10 cursor-pointer',
+                      editingTxn?.id === t.id && 'bg-[var(--accent-soft)]'
+                    )}
                     onClick={() => setDrawerTxnId(t.id)}
                   >
                     <TableCell className="py-1.5 font-semibold num text-[var(--accent)]">
@@ -494,13 +582,40 @@ export default function JournalPage() {
                         >
                           <Link2 className="h-3.5 w-3.5" />
                         </Button>
+                        {t.status === 'posted' && journalActionDef(t.transactionType) ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 rounded-lg"
+                            onClick={() => startEdit(t)}
+                            title={tx('ویرایش', 'Edit')}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : null}
                         {t.status === 'posted' ? (
                           <Button
                             type="button"
                             size="icon"
                             variant="ghost"
                             className="h-8 w-8 rounded-lg text-[var(--danger)]"
-                            onClick={() => reverseTxn(t.id, 'journal-user')}
+                            onClick={() => void deleteTxn(t)}
+                            title={tx('حذف', 'Delete')}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : null}
+                        {t.status === 'posted' ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 rounded-lg text-[var(--danger)]"
+                            onClick={() => {
+                              reverseTxn(t.id, 'journal-user');
+                              setReloadTick((n) => n + 1);
+                            }}
                             title={tx('برگشت', 'Reverse')}
                           >
                             <Undo2 className="h-3.5 w-3.5" />
@@ -522,5 +637,13 @@ export default function JournalPage() {
         onClose={() => setDrawerTxnId(null)}
       />
     </PageShell>
+  );
+}
+
+export default function JournalPage() {
+  return (
+    <Suspense fallback={<JournalFallback />}>
+      <JournalPageInner />
+    </Suspense>
   );
 }

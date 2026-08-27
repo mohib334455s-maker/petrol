@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useI18n, useUiStore } from '@/lib/i18n/store';
-import { useAuthStore, canManageUsers, canManageRoles } from '@/lib/auth-store';
+import { useAuthStore } from '@/lib/auth-store';
 import { canViewProfitLoss, usePermissionsStore } from '@/lib/permissions';
 import { useCompanyStore } from '@/lib/company-store';
 import { moduleKeysForRole, deniedChildrenForRole } from '@/lib/role-access';
@@ -56,14 +56,6 @@ export function Sidebar() {
     .filter((mod) => role === 'admin' || allowedModules.has(mod.key))
     .map((mod) => {
       let children = mod.children?.filter((c) => !deniedPages.has(c.key));
-      if (mod.key === 'settings') {
-        if (!canManageUsers(role)) {
-          children = children?.filter((c) => c.key !== 'users');
-        }
-        if (!canManageRoles(role)) {
-          children = children?.filter((c) => c.key !== 'roles');
-        }
-      }
       if (mod.key === 'finance' && !pnlOk) {
         children = children?.filter((c) => c.key !== 'profitLoss');
       }

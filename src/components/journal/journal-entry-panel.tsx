@@ -48,12 +48,13 @@ import {
 import { lotAvailable, saleRemaining } from '@/lib/sales-flow';
 import { computeContractFinance } from '@/lib/purchase-architecture';
 import { formatCurrency, formatNumber, cn } from '@/lib/utils';
-import type { TransactionType, TransactionAllocationLine } from '@/lib/transactions/types';
+import type { BusinessTransaction, TransactionType, TransactionAllocationLine } from '@/lib/transactions/types';
 import { OPS_EXPENSE_TYPES } from '@/lib/expense-ledger';
 import {
   PG_FINANCIAL_TYPES,
   journalValuesToPgPayload,
   postTransactionViaApi,
+  voidTransactionViaApi,
 } from '@/lib/api/transactions-client';
 import { fetchCustomers, fetchSuppliers } from '@/lib/api/master-data-client';
 import {
@@ -73,6 +74,8 @@ type Props = {
   saveAndNew: boolean;
   initialContractId?: string;
   initialPartyId?: string;
+  editingTxn?: BusinessTransaction | null;
+  onCancelEdit?: () => void;
   onSaved: (result: SubmitResult) => void;
 };
 
@@ -97,11 +100,13 @@ export function JournalEntryPanel({
   saveAndNew,
   initialContractId,
   initialPartyId,
+  editingTxn,
+  onCancelEdit,
   onSaved,
 }: Props) {
   const { tx, locale } = useI18n();
   const { company } = useCompanyStore();
-  const action = journalActionDef(type)!;
+  const action = journalActionDef(type);
 
   const customers = useOpsStore((s) => s.customers);
   const suppliers = useOpsStore((s) => s.suppliers);
@@ -134,19 +139,36 @@ export function JournalEntryPanel({
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Form drafts intentionally reset when the selected journal action changes.
-    setV({
-      ...initialJournalValues(type),
-      ...(type === 'CONTRACT_EXPENSE'
-        ? {
-            expenseBook: 'goods' as const,
-            contractId: initialContractId || '',
-            partyId: initialPartyId || '',
-          }
-        : {}),
-    });
+    if (editingTxn && editingTxn.transactionType === type) {
+      setV({
+        ...initialJournalValues(type),
+        customerId: editingTxn.customerId ? String(editingTxn.customerId) : '',
+        customerName: editingTxn.customerName,
+        supplierId: editingTxn.supplierId ? String(editingTxn.supplierId) : '',
+        supplierName: editingTxn.supplierName,
+        contractId: editingTxn.contractId ? String(editingTxn.contractId) : '',
+        partyId: editingTxn.partyId ? String(editingTxn.partyId) : '',
+        amount: editingTxn.amount ? String(editingTxn.amount) : '',
+        currency: editingTxn.currency || 'USD',
+        description: editingTxn.description || '',
+        cashLabel: editingTxn.paymentLines?.[0]?.accountLabel,
+        paymentMethod: (editingTxn.paymentLines?.[0]?.method as 'cash' | 'bank' | 'exchange') || 'cash',
+      });
+    } else {
+      setV({
+        ...initialJournalValues(type),
+        ...(type === 'CONTRACT_EXPENSE'
+          ? {
+              expenseBook: 'goods' as const,
+              contractId: initialContractId || '',
+              partyId: initialPartyId || '',
+            }
+          : {}),
+      });
+    }
     setErrors({});
     setMsg('');
-  }, [type, initialContractId, initialPartyId]);
+  }, [type, initialContractId, initialPartyId, editingTxn]);
 
   useEffect(() => {
     if (canFallbackToLocalStore()) return;
@@ -339,6 +361,15 @@ export function JournalEntryPanel({
     if (PG_FINANCIAL_TYPES.has(type)) {
       const pgPayload = journalValuesToPgPayload(type, companyKey, dayIso, formValues, idempotencyKey);
       if (pgPayload) {
+        if (editingTxn?.id) {
+          const voided = await voidTransactionViaApi(editingTxn.id);
+          if (!voided.ok && !canFallbackToLocalStore()) {
+            setBusy(false);
+            setMsg(voided.error || tx('حذف ثبت قبلی ناموفق بود', 'Could not replace previous entry'));
+            onSaved({ ok: false, message: voided.error || 'void failed' });
+            return;
+          }
+        }
         const apiResult = await postTransactionViaApi(pgPayload);
         setBusy(false);
         if (apiResult.ok) {
@@ -351,6 +382,7 @@ export function JournalEntryPanel({
           setErrors({});
           onSaved(result);
           if (saveAndNew) resetSoft();
+          onCancelEdit?.();
           return;
         }
         if (apiResult.error && !isApiUnavailableError(apiResult.error)) {
@@ -428,7 +460,13 @@ export function JournalEntryPanel({
     }
   };
 
-  if (!action) return null;
+  if (!action) {
+    return (
+      <p className="rounded-xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-sm text-[var(--text-muted)]">
+        {tx('این نوع عملیات در فرم روزنامچه تعریف نشده است.', 'This journal action is not available.')}
+      </p>
+    );
+  }
 
   const accountLabelForMethod = (mode: 'receive' | 'pay' = 'receive') => {
     if (mode === 'pay') {
@@ -481,6 +519,11 @@ export function JournalEntryPanel({
 
   const saveBtn = (
     <FormActions>
+      {editingTxn ? (
+        <Button type="button" variant="outline" className="h-10 rounded-lg" onClick={() => onCancelEdit?.()}>
+          {tx('انصراف از ویرایش', 'Cancel edit')}
+        </Button>
+      ) : null}
       <Button
         type="button"
         data-save
@@ -488,7 +531,7 @@ export function JournalEntryPanel({
         onClick={save}
         className="h-10 rounded-lg bg-[var(--accent)] px-6 text-white hover:bg-[var(--accent-hover)]"
       >
-        {tx('ثبت', 'Save')}
+        {editingTxn ? tx('ذخیره تغییرات', 'Save changes') : tx('ثبت', 'Save')}
       </Button>
     </FormActions>
   );

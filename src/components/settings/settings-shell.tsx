@@ -42,7 +42,7 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
     <nav className="space-y-5">
       {grouped.map((cat) => (
         <div key={cat.id}>
-          <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          <p className={cn('mb-1.5 px-2 text-[11px] font-bold text-[var(--text-muted)]', locale === 'en' && 'uppercase tracking-wider')}>
             {locale === 'en' ? cat.titleEn : cat.titleFa}
           </p>
           <ul className="space-y-0.5">
@@ -65,7 +65,15 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
                     </span>
                     {q ? (
                       <span className="block truncate text-[10px] text-[var(--text-muted)]">
-                        {item.scope}
+                        {locale === 'en'
+                          ? item.scope
+                          : item.scope === 'SYSTEM'
+                            ? 'سیستم'
+                            : item.scope === 'COMPANY'
+                              ? 'شرکت'
+                              : item.scope === 'ROLE'
+                                ? 'نقش'
+                                : 'کاربر'}
                       </span>
                     ) : null}
                   </Link>
@@ -100,7 +108,7 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={tx('جستجو: تاریخ، Backup…', 'Search: date, Backup…')}
+            placeholder={tx('جستجو: تاریخ، پشتیبان…', 'Search: date, Backup…')}
             className="ps-9"
           />
         </div>

@@ -121,16 +121,21 @@ export async function GET(request: NextRequest) {
     requireDb();
     const { searchParams } = new URL(request.url);
     const companyKey = searchParams.get('companyKey');
-    const limit = Math.min(100, Math.max(1, Number(searchParams.get('limit') || 50)));
+    const date = searchParams.get('date');
+    const limit = Math.min(500, Math.max(1, Number(searchParams.get('limit') || 50)));
 
     const { businessTransactions } = await import('@/db/schema');
-    const { desc, eq } = await import('drizzle-orm');
+    const { desc, eq, and } = await import('drizzle-orm');
 
-    const rows = companyKey
+    const filters = [];
+    if (companyKey) filters.push(eq(businessTransactions.companyKey, companyKey));
+    if (date) filters.push(eq(businessTransactions.transactionDate, date));
+
+    const rows = filters.length
       ? await db
           .select()
           .from(businessTransactions)
-          .where(eq(businessTransactions.companyKey, companyKey))
+          .where(and(...filters))
           .orderBy(desc(businessTransactions.id))
           .limit(limit)
       : await db

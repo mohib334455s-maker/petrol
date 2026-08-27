@@ -33,6 +33,7 @@ import { createSupplier, fetchSuppliers, archiveSupplier } from '@/lib/api/maste
 import { pgSupplierToRecord } from '@/lib/master-data-mappers';
 import { SERVER_UNAVAILABLE_MSG } from '@/lib/runtime-flags';
 import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
+import { CompanyScopeNotice } from '@/components/shared/company-scope-notice';
 
 export default function SuppliersPage() {
   const { t } = useI18n();
@@ -85,6 +86,10 @@ export default function SuppliersPage() {
         description={t('suppliersDesc')}
         actions={
           <>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="ms-2 h-4 w-4" />
+              {t('newSupplier')}
+            </Button>
             <ExportButtons
               filename="suppliers"
               title={t('suppliersTitle')}
@@ -107,10 +112,6 @@ export default function SuppliersPage() {
                 lastTxn: s.lastTxn,
               }))}
             />
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="ms-2 h-4 w-4" />
-              {t('newSupplier')}
-            </Button>
           </>
         }
       />
@@ -363,6 +364,7 @@ export default function SuppliersPage() {
         }
       >
         <div className="grid gap-3">
+          <CompanyScopeNotice />
           <div>
             <Label>{t('name')} *</Label>
             <Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />

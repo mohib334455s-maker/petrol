@@ -21,19 +21,27 @@ import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/
 import { TableEmpty } from '@/components/shared/table-empty';
 import { Dialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import { emptyGoods, goodsValue, type RepresentativeRecord } from '@/lib/demo-data';
+import { CompanyScopeNotice } from '@/components/shared/company-scope-notice';
 import { useOpsStore } from '@/lib/ops-store';
 import { useI18n } from '@/lib/i18n/store';
 import { balanceClass, cn, formatCurrency } from '@/lib/utils';
 
 export default function RepresentativesPage() {
   const { t, tx } = useI18n();
+  const { company } = useCompanyStore();
   const searchParams = useSearchParams();
-  const rows = useOpsStore((s) => s.representatives);
+  const allRows = useOpsStore((s) => s.representatives);
   const setRepresentatives = useOpsStore((s) => s.setRepresentatives);
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
   const [draft, setDraft] = useState({ name: '', code: '', region: '', phone: '' });
+
+  const rows = useMemo(
+    () => allRows.filter((r) => matchesCompany(r.company, company)),
+    [allRows, company]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -60,6 +68,10 @@ export default function RepresentativesPage() {
         )}
         actions={
           <>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="ms-2 h-4 w-4" />
+              {t('newRepresentative')}
+            </Button>
             <ExportButtons
               filename="representatives"
               title={t('pageRepresentatives')}
@@ -82,10 +94,6 @@ export default function RepresentativesPage() {
                 lastTxn: r.lastTxn,
               }))}
             />
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="ms-2 h-4 w-4" />
-              {t('newRepresentative')}
-            </Button>
           </>
         }
       />
@@ -185,7 +193,7 @@ export default function RepresentativesPage() {
                             ]}
                             onSave={(next) => {
                               setRepresentatives(
-                                rows.map((row) =>
+                                allRows.map((row) =>
                                   row.id === r.id
                                     ? {
                                         ...row,
@@ -199,7 +207,7 @@ export default function RepresentativesPage() {
                                 )
                               );
                             }}
-                            onDelete={() => setRepresentatives(rows.filter((row) => row.id !== r.id))}
+                            onDelete={() => setRepresentatives(allRows.filter((row) => row.id !== r.id))}
                           />
                         </TableCell>
                       </TableRow>
@@ -248,9 +256,9 @@ export default function RepresentativesPage() {
                           { key: 'phone', label: t('phone') },
                           { key: 'cashBalance', label: t('colCashBalance') },
                         ]}
-                        onSave={(next) => {
+                            onSave={(next) => {
                           setRepresentatives(
-                            rows.map((row) =>
+                            allRows.map((row) =>
                               row.id === r.id
                                 ? {
                                     ...row,
@@ -264,7 +272,7 @@ export default function RepresentativesPage() {
                             )
                           );
                         }}
-                        onDelete={() => setRepresentatives(rows.filter((row) => row.id !== r.id))}
+                        onDelete={() => setRepresentatives(allRows.filter((row) => row.id !== r.id))}
                       />
                     }
                   />
@@ -288,7 +296,7 @@ export default function RepresentativesPage() {
             <Button
               onClick={() => {
                 if (!draft.name.trim()) return;
-                const id = rows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
+                const id = allRows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
                 const row: RepresentativeRecord = {
                   id,
                   code: draft.code || `REP-${String(id).padStart(3, '0')}`,
@@ -299,8 +307,9 @@ export default function RepresentativesPage() {
                   lastTxn: '-',
                   goods: emptyGoods(),
                   notes: '',
+                  company,
                 };
-                setRepresentatives([row, ...rows]);
+                setRepresentatives([row, ...allRows]);
                 setCreateOpen(false);
                 setDraft({ name: '', code: '', region: '', phone: '' });
               }}
@@ -311,6 +320,7 @@ export default function RepresentativesPage() {
         }
       >
         <div className="grid gap-3">
+          <CompanyScopeNotice />
           <div>
             <Label>{t('name')} *</Label>
             <Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />

@@ -187,6 +187,10 @@ export default function CustomersPage() {
         )}
         actions={
           <>
+            <Button className="rounded-xl" onClick={() => setCreateOpen(true)}>
+              <Plus className="ms-1 h-4 w-4" />
+              {tx('مشتری جدید', 'Add customer')}
+            </Button>
             <ModuleSettingsButton module="customers" />
             <ColumnConfigurator
               module="customers"
@@ -219,10 +223,6 @@ export default function CustomersPage() {
                 status: c.creditStatus,
               }))}
             />
-            <Button className="rounded-xl" onClick={() => setCreateOpen(true)}>
-              <Plus className="ms-1 h-4 w-4" />
-              {tx('مشتری جدید', 'Add customer')}
-            </Button>
           </>
         }
       />
@@ -374,7 +374,7 @@ export default function CustomersPage() {
 
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title={tx('مشتری جدید', 'New customer')}>
         <div className="space-y-3">
-          <CompanyScopeNotice showSwitcher={false} />
+          <CompanyScopeNotice />
           <div>
             <Label>{tx('نام', 'Name')}</Label>
             <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />

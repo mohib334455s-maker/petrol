@@ -184,3 +184,36 @@ export async function postTransactionViaApi(
     return { ok: false, error: e instanceof Error ? e.message : 'Network error' };
   }
 }
+
+export async function patchTransactionViaApi(
+  id: number,
+  body: { description?: string; transactionDate?: string }
+): Promise<PostTransactionResult> {
+  try {
+    const res = await fetch(`/api/transactions/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) return { ok: false, error: data.error || `HTTP ${res.status}` };
+    return { ok: true, transactionId: id };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Network error' };
+  }
+}
+
+export async function voidTransactionViaApi(id: number): Promise<PostTransactionResult> {
+  try {
+    const res = await fetch(`/api/transactions/${id}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: data.error || `HTTP ${res.status}` };
+    return { ok: true, transactionId: id };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Network error' };
+  }
+}

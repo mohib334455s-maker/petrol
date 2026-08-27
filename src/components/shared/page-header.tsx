@@ -65,7 +65,7 @@ export function PageHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:max-w-[min(100%,42rem)] sm:justify-end">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:justify-end">
           {actions}
         </div>
       ) : null}

@@ -235,6 +235,10 @@ export default function ExchangePage() {
         )}
         actions={
           <>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="me-2 h-4 w-4" />
+              {tx('حساب جدید', 'New account')}
+            </Button>
             <ExportButtons
               filename="exchange-houses"
               title={tx('حساب‌های نقدی', 'Cash accounts')}
@@ -253,10 +257,6 @@ export default function ExchangePage() {
             <Link href="/dashboard/finance/banks">
               <Button variant="outline">{tx('بانک‌ها', 'Banks')}</Button>
             </Link>
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="me-2 h-4 w-4" />
-              {tx('حساب جدید', 'New account')}
-            </Button>
           </>
         }
       />
