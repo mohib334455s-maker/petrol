@@ -194,6 +194,7 @@ export default function WarehouseTransfersPage() {
       </Card>
 
       <CompactFormDialog
+        companyPicker={false}
         open={open}
         onClose={() => setOpen(false)}
         title={tx('انتقال جدید', 'New transfer')}
@@ -226,3 +227,4 @@ export default function WarehouseTransfersPage() {
     </div>
   );
 }
+

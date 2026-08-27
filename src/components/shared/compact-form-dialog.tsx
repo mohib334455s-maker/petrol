@@ -1,13 +1,18 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog } from '@/components/ui/dialog';
 import { SearchableSelect } from '@/components/shared/searchable-select';
 import { PreferredDateInput } from '@/components/shared/preferred-date-input';
-import { CompanyScopeNotice } from '@/components/shared/company-scope-notice';
+import {
+  CompanyCreatePicker,
+  resolveCreateTargets,
+  type CreateCompanyTarget,
+} from '@/components/shared/company-create-picker';
+import { useCompanyStore, type CompanyFilter } from '@/lib/company-store';
 import { useI18n } from '@/lib/i18n/store';
 import { cn } from '@/lib/utils';
 
@@ -31,6 +36,11 @@ export type CompactField = {
   helper?: string;
 };
 
+export type CompactFormSubmitMeta = {
+  companyTarget: CreateCompanyTarget;
+  companyKeys: CompanyFilter[];
+};
+
 function initialValues(fields: CompactField[], initial?: Record<string, string>) {
   const values: Record<string, string> = {};
   for (const field of fields) {
@@ -51,6 +61,8 @@ export function CompactFormDialog({
   size = 'md',
   onFieldChange,
   columns = 1,
+  /** Show Arya / Turkmen / Both picker (master-data creates). Off for operational txns. */
+  companyPicker = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -59,22 +71,28 @@ export function CompactFormDialog({
   fields: CompactField[];
   initial?: Record<string, string>;
   submitLabel?: string;
-  onSubmit: (values: Record<string, string>) => void;
+  onSubmit: (values: Record<string, string>, meta: CompactFormSubmitMeta) => void;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Called when a field changes — useful for product→unit autofill */
   onFieldChange?: (key: string, value: string, all: Record<string, string>) => Record<string, string> | void;
   /** 1 = single column (preferred for finance forms) */
   columns?: 1 | 2;
+  companyPicker?: boolean;
 }) {
   const { t } = useI18n();
+  const headerCompany = useCompanyStore((s) => s.company);
   const [values, setValues] = useState<Record<string, string>>(() =>
     open ? initialValues(fields, initial) : {}
   );
-  const [wasOpen, setWasOpen] = useState(open);
-  if (wasOpen !== open) {
-    setWasOpen(open);
-    if (open) setValues(initialValues(fields, initial));
-  }
+  const [createTarget, setCreateTarget] = useState<CreateCompanyTarget>(headerCompany);
+
+  useEffect(() => {
+    if (!open) return;
+    setValues(initialValues(fields, initial));
+    setCreateTarget(headerCompany);
+    // Reset only when dialog opens — not on every field/initial identity change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional open-gated reset
+  }, [open]);
 
   const setField = (key: string, value: string) => {
     setValues((prev) => {
@@ -96,7 +114,11 @@ export function CompactFormDialog({
         }
       }
     }
-    onSubmit(values);
+    const companyTarget = companyPicker ? createTarget : headerCompany;
+    const companyKeys = companyPicker
+      ? resolveCreateTargets(createTarget)
+      : [headerCompany];
+    onSubmit(values, { companyTarget, companyKeys });
     onClose();
   };
 
@@ -120,7 +142,13 @@ export function CompactFormDialog({
         </>
       }
     >
-      <CompanyScopeNotice className="mb-4" showSwitcher={false} />
+      {companyPicker ? (
+        <CompanyCreatePicker
+          className="mb-4"
+          value={createTarget}
+          onChange={setCreateTarget}
+        />
+      ) : null}
       <div className={cn('grid gap-3', columns === 2 && 'sm:grid-cols-2')}>
         {fieldList.map((f) => {
           const span =

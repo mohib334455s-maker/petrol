@@ -23,7 +23,6 @@ import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { ExtraRow, MobileRecordCard } from '@/components/shared/mobile-record-card';
 import { FlowLinks, PURCHASE_FLOW_STEPS } from '@/components/shared/flow-links';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
-import { useCompanyFormOptions } from '@/lib/use-company-form';
 import {
   portLabel,
   portSelectOptions,
@@ -33,7 +32,6 @@ import {
 import { useOpsStore } from '@/lib/ops-store';
 import { useI18n } from '@/lib/i18n/store';
 import { formatNumber } from '@/lib/utils';
-import type { CompanyKey } from '@/lib/demo-data';
 import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 const STORAGE_TYPES = [
@@ -48,8 +46,6 @@ const STORAGE_TYPES = [
 export default function WarehousesPage() {
   const { t, locale, tx } = useI18n();
   const { company } = useCompanyStore();
-  const { options: companyOptions, defaultCompany, showCompanyField } =
-    useCompanyFormOptions();
   const warehouses = useOpsStore((s) => s.warehouseEntities);
   const ports = useOpsStore((s) => s.ports);
   const lots = useOpsStore((s) => s.stockLots);
@@ -431,27 +427,16 @@ export default function WarehousesPage() {
             required: true,
             options: unitOptions,
           },
-          ...(showCompanyField
-            ? [
-                {
-                  key: 'company',
-                  label: t('colCompany'),
-                  type: 'select' as const,
-                  options: companyOptions,
-                },
-              ]
-            : []),
           { key: 'notes', label: t('colNotes') },
         ]}
         initial={{
           type: 'مواد ارتزاقی',
           capacityUnit: 'تن',
           port: portOptions[0]?.value || '',
-          company: defaultCompany,
           capacity: '',
         }}
         submitLabel={t('save')}
-        onSubmit={(v) => {
+        onSubmit={(v, { companyKeys }) => {
           const port = (v.port || '').trim();
           if (!port) {
             window.alert(
@@ -462,16 +447,18 @@ export default function WarehousesPage() {
             );
             return;
           }
-          addWarehouse({
-            name: v.name.trim(),
-            port,
-            location: (v.location || port).trim(),
-            type: v.type || 'مواد ارتزاقی',
-            company: (v.company as CompanyKey) || defaultCompany,
-            capacity: Number(v.capacity || 0),
-            capacityUnit: v.capacityUnit || 'تن',
-            notes: v.notes || '',
-          });
+          for (const companyKey of companyKeys) {
+            addWarehouse({
+              name: v.name.trim(),
+              port,
+              location: (v.location || port).trim(),
+              type: v.type || 'مواد ارتزاقی',
+              company: companyKey,
+              capacity: Number(v.capacity || 0),
+              capacityUnit: v.capacityUnit || 'تن',
+              notes: v.notes || '',
+            });
+          }
         }}
       />
     </PageShell>

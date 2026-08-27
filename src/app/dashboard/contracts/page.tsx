@@ -48,8 +48,7 @@ export default function ContractsPage() {
   const { t, tn, locale, tx } = useI18n();
   const catalog = useProductCatalog();
   const { company } = useCompanyStore();
-  const { options: companyOptions, defaultCompany, showCompanyField } =
-    useCompanyFormOptions();
+  const { defaultCompany } = useCompanyFormOptions();
   const suppliers = useOpsStore((s) => s.suppliers);
   const items = useOpsStore((s) => s.contracts);
   const addContract = useOpsStore((s) => s.addContract);
@@ -140,12 +139,6 @@ export default function ContractsPage() {
       type: 'select' as const,
       options: locationSelectOptions(locale),
     },
-    {
-      key: 'company',
-      label: t('colCompany'),
-      type: 'select' as const,
-      options: companyOptions,
-    },
     { key: 'notes', label: t('colNotes'), fullWidth: true },
     {
       key: 'totalValueHint',
@@ -153,7 +146,7 @@ export default function ContractsPage() {
       type: 'readonly' as const,
       helper: tx('مقدار × قیمت واحد', 'Qty × unit price'),
     },
-  ].filter((f) => f.key !== 'company' || showCompanyField);
+  ];
 
   return (
     <PageShell>
@@ -615,7 +608,6 @@ export default function ContractsPage() {
           origin: 'ترکمنستان',
           border: 'بندر حیرتان',
           location: 'حیرتان',
-          company: defaultCompany,
           totalQty: '',
           pricePerUnit: '',
           totalValueHint: '—',
@@ -636,35 +628,37 @@ export default function ContractsPage() {
           }
           return patch;
         }}
-        onSubmit={(v) => {
+        onSubmit={(v, { companyKeys }) => {
           const product = catalog.find((p) => p.code === v.productCode);
           const supplier = suppliers.find((s) => s.id === Number(v.supplierId));
           if (!supplier) return;
-          addContract({
-            ...emptyContract((v.company as CompanyKey) || defaultCompany),
-            number: (v.number || nextContractNo).trim(),
-            supplierName: supplier.name,
-            supplierId: supplier.id,
-            product: product?.label || product?.name || v.productCode,
-            productCode: v.productCode,
-            unit: v.unit || product?.unit || 'تن',
-            totalQty: Number(v.totalQty || 0),
-            wagons: 0,
-            arrived: 0,
-            unloaded: 0,
-            sold: 0,
-            shortage: 0,
-            waste: 0,
-            sellable: 0,
-            transit: 0,
-            pricePerUnit: Number(v.pricePerUnit || 0),
-            location: v.location || '',
-            company: (v.company as CompanyKey) || defaultCompany,
-            notes: [v.notes, v.origin ? `مبدأ: ${v.origin}` : '', v.border ? `بندر: ${v.border}` : '', v.currency ? `ارز: ${v.currency}` : '']
-              .filter(Boolean)
-              .join(' · '),
-            status: 'draft',
-          });
+          for (const companyKey of companyKeys) {
+            addContract({
+              ...emptyContract(companyKey),
+              number: (v.number || nextContractNo).trim(),
+              supplierName: supplier.name,
+              supplierId: supplier.id,
+              product: product?.label || product?.name || v.productCode,
+              productCode: v.productCode,
+              unit: v.unit || product?.unit || 'تن',
+              totalQty: Number(v.totalQty || 0),
+              wagons: 0,
+              arrived: 0,
+              unloaded: 0,
+              sold: 0,
+              shortage: 0,
+              waste: 0,
+              sellable: 0,
+              transit: 0,
+              pricePerUnit: Number(v.pricePerUnit || 0),
+              location: v.location || '',
+              company: companyKey,
+              notes: [v.notes, v.origin ? `مبدأ: ${v.origin}` : '', v.border ? `بندر: ${v.border}` : '', v.currency ? `ارز: ${v.currency}` : '']
+                .filter(Boolean)
+                .join(' · '),
+              status: 'draft',
+            });
+          }
         }}
       />
     </PageShell>

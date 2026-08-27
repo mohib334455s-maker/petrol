@@ -25,7 +25,6 @@ import {
   ResponsiveData,
 } from '@/components/shared/mobile-record-card';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
-import { useCompanyFormOptions } from '@/lib/use-company-form';
 import { useOpsStore, type OpsRow } from '@/lib/ops-store';
 import type { CompanyKey } from '@/lib/demo-data';
 import { notifyAdminChange } from '@/lib/activity-store';
@@ -52,8 +51,6 @@ export type BankAccount = {
 export default function BanksPage() {
   const { t, locale, tx } = useI18n();
   const { company } = useCompanyStore();
-  const { options: companyOptions, defaultCompany, showCompanyField } =
-    useCompanyFormOptions();
   const currencies = useEnabledCurrencies(locale);
   const items = useOpsStore((s) => (s.lists.banks ?? EMPTY) as unknown as BankAccount[]);
   const addToList = useOpsStore((s) => s.addToList);
@@ -281,37 +278,28 @@ export default function BanksPage() {
           { key: 'balance', label: tx('بیلانس اولیه', 'Opening balance'), type: 'number' },
           { key: 'location', label: tx('محل / شعبه', 'Branch / location') },
           { key: 'phone', label: tx('تماس', 'Phone') },
-          ...(showCompanyField
-            ? [
-                {
-                  key: 'company',
-                  label: t('colCompany'),
-                  type: 'select' as const,
-                  options: companyOptions,
-                },
-              ]
-            : []),
           { key: 'notes', label: t('colNotes') },
         ]}
         initial={{
           currency: currencies[0]?.code || 'USD',
           balance: '0',
-          company: defaultCompany,
         }}
         submitLabel={t('save')}
-        onSubmit={(v) => {
+        onSubmit={(v, { companyKeys }) => {
           const name = v.name.trim();
-          addToList('banks', {
-            name,
-            bankName: v.bankName.trim(),
-            accountNo: v.accountNo.trim(),
-            currency: v.currency || 'USD',
-            balance: Number(v.balance || 0),
-            location: v.location || '',
-            phone: v.phone || '',
-            company: (v.company as CompanyKey) || defaultCompany,
-            notes: v.notes || '',
-          });
+          for (const companyKey of companyKeys) {
+            addToList('banks', {
+              name,
+              bankName: v.bankName.trim(),
+              accountNo: v.accountNo.trim(),
+              currency: v.currency || 'USD',
+              balance: Number(v.balance || 0),
+              location: v.location || '',
+              phone: v.phone || '',
+              company: companyKey,
+              notes: v.notes || '',
+            });
+          }
           notifyAdminChange({
             action: 'create',
             module: 'banks',

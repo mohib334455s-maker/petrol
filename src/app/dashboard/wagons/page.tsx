@@ -242,6 +242,7 @@ export default function WagonsPage() {
       </SectionCard>
 
       <CompactFormDialog
+        companyPicker={false}
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title={tx('ثبت واگن', 'Register wagon')}
@@ -340,3 +341,4 @@ export default function WagonsPage() {
     </PageShell>
   );
 }
+

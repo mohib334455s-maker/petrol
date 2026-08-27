@@ -239,6 +239,7 @@ function CompanyPurchasesInner() {
       </Card>
 
       <CompactFormDialog
+        companyPicker={false}
         open={open}
         onClose={() => setOpen(false)}
         title={t('receiveGoods')}
@@ -298,3 +299,4 @@ export default function CompanyPurchasesPage() {
     </Suspense>
   );
 }
+

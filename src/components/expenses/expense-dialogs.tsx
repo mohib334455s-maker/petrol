@@ -134,6 +134,7 @@ export function ExpenseEntryDialog({
 
   return (
     <CompactFormDialog
+      companyPicker={false}
       open={open}
       onClose={onClose}
       title={tx('ثبت قلم مصرف', 'Record expense line')}
@@ -206,6 +207,7 @@ export function ExpenseAccountDialog({
 
   return (
     <CompactFormDialog
+      companyPicker={false}
       open={open}
       onClose={onClose}
       title={tx('حساب مصرف جنس', 'Goods expense account')}
@@ -260,3 +262,4 @@ export function ExpenseAccountDialog({
     />
   );
 }
+

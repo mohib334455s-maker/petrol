@@ -256,6 +256,7 @@ export default function PurchaseInvoicesPage() {
       </Card>
 
       <CompactFormDialog
+        companyPicker={false}
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
         title={t('editInvoice')}
@@ -305,3 +306,4 @@ export default function PurchaseInvoicesPage() {
     </div>
   );
 }
+

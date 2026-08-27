@@ -27,9 +27,10 @@ export function RelatedRecordsDrawer({ transactionId, open, onClose }: Props) {
   const { tx, locale } = useI18n();
   const txn = useOpsStore((s) => {
     if (transactionId == null) return null;
-    return s.businessTransactions.find((t) => t.id === transactionId) ?? null;
+    const rows = s.businessTransactions ?? [];
+    return rows.find((t) => t.id === transactionId) ?? null;
   });
-  const journal = useOpsStore((s) => s.lists.journal ?? EMPTY_JOURNAL);
+  const journal = useOpsStore((s) => s.lists?.journal ?? EMPTY_JOURNAL);
   const audit = useOpsStore((s) => s.auditLog ?? EMPTY_AUDIT);
   const customerId = txn?.customerId;
   const supplierId = txn?.supplierId;
@@ -124,10 +125,10 @@ export function RelatedRecordsDrawer({ transactionId, open, onClose }: Props) {
         </dl>
 
         <Section title={tx('روش‌های پرداخت', 'Payment lines')}>
-          {txn.paymentLines.length === 0 ? (
+          {!(txn.paymentLines ?? []).length ? (
             <Empty />
           ) : (
-            txn.paymentLines.map((p) => (
+            (txn.paymentLines ?? []).map((p) => (
               <p key={p.id} className="rounded-md bg-[var(--surface-secondary)] px-2.5 py-2 text-xs text-[var(--text-secondary)]">
                 {p.method} · {p.accountLabel} · {formatCurrency(p.amount, p.currency)}
               </p>

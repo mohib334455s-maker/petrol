@@ -20,7 +20,6 @@ import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/
 import { TableEmpty } from '@/components/shared/table-empty';
 import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { FlowLinks, PURCHASE_FLOW_STEPS } from '@/components/shared/flow-links';
-import { useCompanyFormOptions } from '@/lib/use-company-form';
 import { useOpsStore, type OpsRow } from '@/lib/ops-store';
 import { normalizeParty } from '@/lib/stock-lots';
 import { isPartyOpenForExpenses, canAddPartyToContract } from '@/lib/permissions';
@@ -29,15 +28,12 @@ import { useProductCatalog } from '@/lib/product-catalog';
 import { MEASUREMENT_UNITS, locationSelectOptions, unitSelectOptions, findProduct } from '@/lib/catalog-master';
 import { formatNumber } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n/store';
-import type { CompanyKey } from '@/lib/demo-data';
 import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
 
 const EMPTY: OpsRow[] = [];
 
 export default function PartiesPage() {
   const { t, locale } = useI18n();
-  const { options: companyOptions, defaultCompany, showCompanyField } =
-    useCompanyFormOptions();
   const catalog = useProductCatalog();
   const contracts = useOpsStore((s) => s.contracts);
   const rawRows = useOpsStore((s) => (s.lists.parties ?? EMPTY) as OpsRow[]);
@@ -352,20 +348,10 @@ export default function PartiesPage() {
             type: 'select',
             options: locationSelectOptions(locale),
           },
-          ...(showCompanyField
-            ? [
-                {
-                  key: 'company',
-                  label: t('colCompany'),
-                  type: 'select' as const,
-                  options: companyOptions,
-                },
-              ]
-            : []),
           { key: 'notes', label: t('colNotes') },
         ]}
         submitLabel={t('save')}
-        onSubmit={(v) => {
+        onSubmit={(v, { companyKeys }) => {
           const contract = activeContracts.find((c) => String(c.id) === v.contractId);
           if (!contract || !canAddPartyToContract(contract.status)) {
             window.alert(
@@ -393,33 +379,35 @@ export default function PartiesPage() {
           }
           const product = catalog.find((p) => p.code === v.productCode);
           const wagonsCount = Number(v.plannedWagons || 0);
-          addToList('parties', {
-            number: v.number.trim(),
-            contractId: contract?.id ?? 0,
-            contractNumber: contract?.number ?? '',
-            supplierName: contract?.supplierName ?? '',
-            product: product?.label || contract?.product || '',
-            productCode: product?.code || contract?.productCode || '',
-            unit: v.unit || product?.unit || contract?.unit || 'تن',
-            location: v.location,
-            company: (v.company as CompanyKey) || contract?.company || defaultCompany,
-            plannedWagons: wagonsCount,
-            plannedQty: qty,
-            wagons: wagonsCount,
-            qty,
-            arrived: 0,
-            unloaded: 0,
-            sold: 0,
-            shortage: 0,
-            waste: 0,
-            sellable: 0,
-            transit: 0,
-            arrivedWagons: 0,
-            unloadedWagons: 0,
-            soldWagons: 0,
-            status: 'scheduled',
-            notes: v.notes || '',
-          });
+          for (const companyKey of companyKeys) {
+            addToList('parties', {
+              number: v.number.trim(),
+              contractId: contract?.id ?? 0,
+              contractNumber: contract?.number ?? '',
+              supplierName: contract?.supplierName ?? '',
+              product: product?.label || contract?.product || '',
+              productCode: product?.code || contract?.productCode || '',
+              unit: v.unit || product?.unit || contract?.unit || 'تن',
+              location: v.location,
+              company: companyKey,
+              plannedWagons: wagonsCount,
+              plannedQty: qty,
+              wagons: wagonsCount,
+              qty,
+              arrived: 0,
+              unloaded: 0,
+              sold: 0,
+              shortage: 0,
+              waste: 0,
+              sellable: 0,
+              transit: 0,
+              arrivedWagons: 0,
+              unloadedWagons: 0,
+              soldWagons: 0,
+              status: 'scheduled',
+              notes: v.notes || '',
+            });
+          }
         }}
       />
     </PageShell>

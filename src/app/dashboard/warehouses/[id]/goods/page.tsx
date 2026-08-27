@@ -317,6 +317,7 @@ export default function StorageGoodsPage({
       </Card>
 
       <CompactFormDialog
+        companyPicker={false}
         open={unloadOpen}
         onClose={() => setUnloadOpen(false)}
         title={tx('تخلیه به ذخیره', 'Unload into storage')}
@@ -421,6 +422,7 @@ export default function StorageGoodsPage({
       />
 
       <CompactFormDialog
+        companyPicker={false}
         open={loadOpen}
         onClose={() => setLoadOpen(false)}
         title={tx('بارگیری از ذخیره', 'Load from storage')}
@@ -529,3 +531,4 @@ export default function StorageGoodsPage({
     </div>
   );
 }
+

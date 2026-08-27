@@ -19,16 +19,12 @@ import { CompactFormDialog } from '@/components/shared/compact-form-dialog';
 import { TableEmpty } from '@/components/shared/table-empty';
 import { MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
-import { useCompanyFormOptions } from '@/lib/use-company-form';
 import { useOpsStore } from '@/lib/ops-store';
 import { useI18n } from '@/lib/i18n/store';
-import type { CompanyKey } from '@/lib/demo-data';
 
 export default function PortsPage() {
   const { t, locale, tx } = useI18n();
   const { company } = useCompanyStore();
-  const { options: companyOptions, defaultCompany, showCompanyField } =
-    useCompanyFormOptions();
   const ports = useOpsStore((s) => s.ports);
   const addPort = useOpsStore((s) => s.addPort);
   const updatePort = useOpsStore((s) => s.updatePort);
@@ -212,32 +208,23 @@ export default function PortsPage() {
             label: tx('کشور', 'Country'),
             placeholder: locale === 'en' ? 'Afghanistan' : 'افغانستان',
           },
-          ...(showCompanyField
-            ? [
-                {
-                  key: 'company',
-                  label: t('colCompany'),
-                  type: 'select' as const,
-                  options: companyOptions,
-                },
-              ]
-            : []),
           { key: 'notes', label: t('colNotes') },
         ]}
-        initial={{ company: defaultCompany }}
         submitLabel={t('save')}
-        onSubmit={(v) => {
+        onSubmit={(v, { companyKeys }) => {
           const name = v.name.trim();
           if (!name) return;
-          addPort({
-            code: (v.code || name).trim().toUpperCase(),
-            name,
-            nameEn: (v.nameEn || name).trim(),
-            country: (v.country || '').trim(),
-            company: (v.company as CompanyKey) || defaultCompany,
-            status: 'active',
-            notes: v.notes || '',
-          });
+          for (const companyKey of companyKeys) {
+            addPort({
+              code: (v.code || name).trim().toUpperCase(),
+              name,
+              nameEn: (v.nameEn || name).trim(),
+              country: (v.country || '').trim(),
+              company: companyKey,
+              status: 'active',
+              notes: v.notes || '',
+            });
+          }
         }}
       />
     </div>

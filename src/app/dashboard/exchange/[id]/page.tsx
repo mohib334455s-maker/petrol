@@ -400,6 +400,7 @@ export default function ExchangeDetailPage({
 
       {/* Profile edit */}
       <CompactFormDialog
+        companyPicker={false}
         open={formKind === 'profile'}
         onClose={() => setFormKind(null)}
         title={tx('ویرایش پروفایل صرافی', 'Edit exchange profile')}
@@ -452,6 +453,7 @@ export default function ExchangeDetailPage({
       {(['remittance_in', 'remittance_out', 'cash_withdrawal'] as const).map(
         (kind) => (
           <CompactFormDialog
+            companyPicker={false}
             key={kind}
             open={formKind === kind}
             onClose={() => setFormKind(null)}
@@ -560,3 +562,4 @@ export default function ExchangeDetailPage({
     </div>
   );
 }
+

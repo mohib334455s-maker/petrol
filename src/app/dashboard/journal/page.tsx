@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import {
   ChevronLeft,
@@ -25,7 +26,6 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageShell } from '@/components/design-system';
 import { ExportButtons } from '@/components/shared/export-buttons';
 import { JournalActionSelector } from '@/components/journal/action-selector';
-import { JournalEntryPanel } from '@/components/journal/journal-entry-panel';
 import { RelatedRecordsDrawer } from '@/components/transactions/related-records-drawer';
 import { companyBrandName } from '@/lib/brand';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
@@ -46,6 +46,19 @@ import { txnTypeMeta, type TransactionType } from '@/lib/transactions/types';
 import { cn, formatCurrency, formatNumber } from '@/lib/utils';
 import type { BusinessTransaction } from '@/lib/transactions/types';
 import { voidTransactionViaApi } from '@/lib/api/transactions-client';
+
+const JournalEntryPanel = dynamic(
+  () =>
+    import('@/components/journal/journal-entry-panel').then((m) => m.JournalEntryPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="rounded-xl border border-dashed border-[var(--border)] px-4 py-10 text-center text-sm text-[var(--text-muted)]">
+        در حال آماده‌سازی فرم…
+      </div>
+    ),
+  }
+);
 
 function shiftIso(iso: string, days: number) {
   const d = parseIsoDate(iso);
@@ -107,6 +120,10 @@ function mapApiTxn(
   };
 }
 
+function asArray<T>(v: unknown): T[] {
+  return Array.isArray(v) ? (v as T[]) : [];
+}
+
 function JournalFallback() {
   return (
     <PageShell>
@@ -121,12 +138,14 @@ function JournalPageInner() {
   const { tx, locale } = useI18n();
   const isFa = locale !== 'en';
   const searchParams = useSearchParams();
-  const calendarType = useUiStore((s) => s.calendarType);
+  const calendarType = useUiStore((s) => s.calendarType) || 'jalali';
   const { company } = useCompanyStore();
-  const txns = useOpsStore((s) => s.businessTransactions);
-  const customers = useOpsStore((s) => s.customers);
-  const suppliers = useOpsStore((s) => s.suppliers);
-  const parties = useOpsStore((s) => (s.lists.parties ?? []) as Array<{ id?: number; number?: string; name?: string }>);
+  const txns = useOpsStore((s) => asArray<BusinessTransaction>(s.businessTransactions));
+  const customers = useOpsStore((s) => asArray<{ id: number; name: string }>(s.customers));
+  const suppliers = useOpsStore((s) => asArray<{ id: number; name: string }>(s.suppliers));
+  const parties = useOpsStore((s) =>
+    asArray<{ id?: number; number?: string; name?: string }>(s.lists?.parties)
+  );
   const reverseTxn = useOpsStore((s) => s.reverseBusinessTransaction);
   const [apiTxns, setApiTxns] = useState<BusinessTransaction[]>([]);
   const [dayIso, setDayIso] = useState(todayIso());

@@ -2595,40 +2595,52 @@ export const useOpsStore = create<OpsState>()(
     {
       name: 'erp-ops-v3',
       merge: (persisted, current) => {
+        const asArr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+        const asObj = <T extends Record<string, unknown>>(v: unknown): T =>
+          v && typeof v === 'object' && !Array.isArray(v) ? (v as T) : ({} as T);
+
         const p = (persisted ?? {}) as Partial<OpsState>;
+        const listsRaw = asObj<Record<string, unknown>>(p.lists);
+        const lists = {
+          ...asObj<Record<string, unknown>>(current.lists),
+          ...listsRaw,
+          parties: asArr(listsRaw.parties ?? (current.lists as { parties?: unknown })?.parties),
+          journal: asArr(listsRaw.journal ?? (current.lists as { journal?: unknown })?.journal),
+        };
+
         return {
           ...current,
           ...p,
-          purchaseOrders: (p.purchaseOrders ?? []).map((o) => ({
+          purchaseOrders: asArr<OpsState['purchaseOrders'][number]>(p.purchaseOrders).map((o) => ({
             ...o,
             chainRef: o.chainRef || o.code,
             purchaseKind: o.purchaseKind || 'normal',
           })),
-          purchaseInvoices: (p.purchaseInvoices ?? []).map((i) => ({
+          purchaseInvoices: asArr<OpsState['purchaseInvoices'][number]>(p.purchaseInvoices).map((i) => ({
             ...i,
             chainRef: i.chainRef || i.poCode,
           })),
-          companyPurchases: (p.companyPurchases ?? []).map((c) => ({
+          companyPurchases: asArr<OpsState['companyPurchases'][number]>(p.companyPurchases).map((c) => ({
             ...c,
             chainRef: c.chainRef || c.poCode,
             receivedQty: c.receivedQty ?? c.qty,
             isGoodsReceipt: c.isGoodsReceipt ?? true,
           })),
-          saleOrders: p.saleOrders ?? [],
-          saleDeliveries: p.saleDeliveries ?? [],
-          salesInvoices: p.salesInvoices ?? [],
-          warehouseTransfers: p.warehouseTransfers ?? [],
-          attachments: p.attachments ?? [],
-          auditLog: p.auditLog ?? [],
-          approvals: p.approvals ?? [],
-          warehouseEntities: (p.warehouseEntities ?? []).map((w) => ({
+          saleOrders: asArr(p.saleOrders),
+          saleDeliveries: asArr(p.saleDeliveries),
+          salesInvoices: asArr(p.salesInvoices),
+          warehouseTransfers: asArr(p.warehouseTransfers),
+          attachments: asArr(p.attachments),
+          auditLog: asArr(p.auditLog),
+          approvals: asArr(p.approvals),
+          warehouseEntities: asArr<OpsState['warehouseEntities'][number]>(p.warehouseEntities).map((w) => ({
             ...w,
             capacityUnit: w.capacityUnit || 'تن',
             port: w.port || w.location || '',
             notes: w.notes || '',
           })),
-          ports: p.ports ?? [],
-          stockLots: (p.stockLots ?? []).map((l) => ({
+          ports: asArr(p.ports),
+          stockLots: asArr<OpsState['stockLots'][number]>(p.stockLots).map((l) => ({
             ...l,
             qtyOriginal: l.qtyOriginal ?? l.qty ?? 0,
             soldQty: l.soldQty ?? 0,
@@ -2641,34 +2653,34 @@ export const useOpsStore = create<OpsState>()(
             supplierName: l.supplierName || '',
             notes: l.notes || '',
           })),
-          wagons: (p.wagons ?? []).map((w) => ({
+          wagons: asArr<OpsState['wagons'][number]>(p.wagons).map((w) => ({
             ...emptyWagon(),
             ...w,
             timeline: w.timeline ?? [],
             status: normalizeWagonStatus(w.status),
           })),
-          customerLedgers: p.customerLedgers ?? {},
-          customerGoodsLots: p.customerGoodsLots ?? [],
-          goodsResales: p.goodsResales ?? [],
-          expenseAccounts: p.expenseAccounts ?? [],
-          expenseEntries: p.expenseEntries ?? [],
-          storageCashEntries: p.storageCashEntries ?? [],
-          storageGoodsMoves: p.storageGoodsMoves ?? [],
-          wagonRentStays: p.wagonRentStays ?? [],
-          exchangeTxns: p.exchangeTxns ?? [],
-          contractPayments: p.contractPayments ?? [],
-          businessTransactions: p.businessTransactions ?? [],
-          documentSequences: p.documentSequences ?? {},
-          supplierLedgers: p.supplierLedgers ?? {},
-          contracts: (p.contracts ?? []).map((c) => ({
+          customerLedgers: asObj(p.customerLedgers) as OpsState['customerLedgers'],
+          customerGoodsLots: asArr(p.customerGoodsLots),
+          goodsResales: asArr(p.goodsResales),
+          expenseAccounts: asArr(p.expenseAccounts),
+          expenseEntries: asArr(p.expenseEntries),
+          storageCashEntries: asArr(p.storageCashEntries),
+          storageGoodsMoves: asArr(p.storageGoodsMoves),
+          wagonRentStays: asArr(p.wagonRentStays),
+          exchangeTxns: asArr(p.exchangeTxns),
+          contractPayments: asArr(p.contractPayments),
+          businessTransactions: asArr(p.businessTransactions),
+          documentSequences: asObj(p.documentSequences) as OpsState['documentSequences'],
+          supplierLedgers: asObj(p.supplierLedgers) as OpsState['supplierLedgers'],
+          contracts: asArr<OpsState['contracts'][number]>(p.contracts).map((c) => ({
             ...c,
             paidAmount: Number(c.paidAmount || 0),
           })),
-          customers: p.customers ?? [],
-          suppliers: p.suppliers ?? [],
-          representatives: p.representatives ?? [],
-          lists: p.lists ?? {},
-          crud: p.crud ?? {},
+          customers: asArr(p.customers),
+          suppliers: asArr(p.suppliers),
+          representatives: asArr(p.representatives),
+          lists: lists as OpsState['lists'],
+          crud: asObj(p.crud) as OpsState['crud'],
         };
       },
     }

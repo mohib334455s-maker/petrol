@@ -25,12 +25,10 @@ import {
   ResponsiveData,
 } from '@/components/shared/mobile-record-card';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
-import { useCompanyFormOptions } from '@/lib/use-company-form';
 import { useEnabledCurrencies } from '@/lib/currency-store';
 import { useOpsStore, type OpsRow } from '@/lib/ops-store';
 import {
   summarizeExchangeBalances,
-  type CompanyKey,
   type ExchangeAccountKind,
   type ExchangeHouse,
 } from '@/lib/demo-data';
@@ -54,8 +52,6 @@ function displayName(house: ExchangeHouse) {
 export default function ExchangePage() {
   const { t, locale, tx } = useI18n();
   const { company } = useCompanyStore();
-  const { options: companyOptions, defaultCompany, showCompanyField } =
-    useCompanyFormOptions();
   const currencies = useEnabledCurrencies(locale);
   const items = useOpsStore((s) => (s.lists.exchangeHouses ?? EMPTY) as unknown as ExchangeHouse[]);
   const addToList = useOpsStore((s) => s.addToList);
@@ -438,45 +434,36 @@ export default function ExchangePage() {
           { key: 'whatsapp', label: 'WhatsApp', placeholder: '+93...' },
           { key: 'contactPerson', label: tx('مسئول', 'Contact person') },
           { key: 'address', label: tx('آدرس', 'Address') },
-          ...(showCompanyField
-            ? [
-                {
-                  key: 'company',
-                  label: t('colCompany'),
-                  type: 'select' as const,
-                  options: companyOptions,
-                },
-              ]
-            : []),
         ]}
         initial={{
           kind: 'exchanger',
           currency: currencies[0]?.code ?? 'USD',
           balance: '0',
-          company: defaultCompany,
         }}
         submitLabel={t('save')}
-        onSubmit={(v) => {
+        onSubmit={(v, { companyKeys }) => {
           const kind = (v.kind as ExchangeAccountKind) || 'exchanger';
           const balance = Number(v.balance || 0);
           const name = v.name.trim();
           const currency = v.currency || currencies[0]?.code || 'USD';
-          addToList('exchangeHouses', {
-            name,
-            currency,
-            totalIn: balance > 0 ? balance : 0,
-            totalOut: balance < 0 ? Math.abs(balance) : 0,
-            balance,
-            fxPnl: 0,
-            company: (v.company as CompanyKey) || defaultCompany,
-            kind,
-            location: v.location || '',
-            phone: v.phone || '',
-            whatsapp: v.whatsapp || '',
-            contactPerson: v.contactPerson || '',
-            address: v.address || '',
-            notes: '',
-          });
+          for (const companyKey of companyKeys) {
+            addToList('exchangeHouses', {
+              name,
+              currency,
+              totalIn: balance > 0 ? balance : 0,
+              totalOut: balance < 0 ? Math.abs(balance) : 0,
+              balance,
+              fxPnl: 0,
+              company: companyKey,
+              kind,
+              location: v.location || '',
+              phone: v.phone || '',
+              whatsapp: v.whatsapp || '',
+              contactPerson: v.contactPerson || '',
+              address: v.address || '',
+              notes: '',
+            });
+          }
           notifyAdminChange({
             action: 'create',
             module: 'exchange',

@@ -20,11 +20,7 @@ import { ColumnConfigurator } from '@/components/settings/column-configurator';
 import { ExportButtons } from '@/components/shared/export-buttons';
 import { ExtraRow, MobileRecordCard, ResponsiveData } from '@/components/shared/mobile-record-card';
 import { TableEmpty } from '@/components/shared/table-empty';
-import { CompanyScopeNotice } from '@/components/shared/company-scope-notice';
-import { Dialog } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
 import { useCompanyStore } from '@/lib/company-store';
-import { emptyGoods, type CustomerRecord } from '@/lib/demo-data';
 import { useOpsStore } from '@/lib/ops-store';
 import { useBusinessRulesStore } from '@/lib/business-rules';
 import { buildCustomerList, type CreditStatus } from '@/lib/customer-360';
@@ -34,9 +30,11 @@ import {
   createCustomer,
   fetchCustomers,
 } from '@/lib/api/master-data-client';
-import { pgCustomerToRecord } from '@/lib/master-data-mappers';
 import { SERVER_UNAVAILABLE_MSG } from '@/lib/runtime-flags';
 import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
+import { CompanyCreatePicker, resolveCreateTargets, type CreateCompanyTarget } from '@/components/shared/company-create-picker';
+import { Dialog } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 
 function statusBadge(s: CreditStatus, tx: (fa: string, en: string) => string) {
   const map: Record<CreditStatus, { label: string; className: string }> = {
@@ -79,6 +77,7 @@ export default function CustomersPage() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | CreditStatus>('all');
   const [createOpen, setCreateOpen] = useState(searchParams.get('new') === '1');
+  const [createTarget, setCreateTarget] = useState<CreateCompanyTarget>(company);
   const [busy, setBusy] = useState(false);
   const [listError, setListError] = useState('');
   const [draft, setDraft] = useState({
@@ -157,23 +156,30 @@ export default function CustomersPage() {
   const saveCustomer = async () => {
     if (!draft.name.trim()) return;
     setBusy(true);
-    const res = await createCustomer({
-      companyKey: company,
-      name: draft.name.trim(),
-      code: draft.code.trim() || undefined,
-      phone: draft.phone.trim(),
-      address: draft.address.trim(),
-      creditLimit: Number(draft.creditLimit) || 0,
-    });
+    const targets = resolveCreateTargets(createTarget);
+    let lastError = '';
+    for (const companyKey of targets) {
+      const res = await createCustomer({
+        companyKey,
+        name: draft.name.trim(),
+        code: draft.code.trim() || undefined,
+        phone: draft.phone.trim(),
+        address: draft.address.trim(),
+        creditLimit: Number(draft.creditLimit) || 0,
+      });
+      if (!res.ok) {
+        lastError = res.error || SERVER_UNAVAILABLE_MSG;
+        break;
+      }
+    }
     setBusy(false);
-    if (!res.ok) {
-      window.alert(res.error || SERVER_UNAVAILABLE_MSG);
+    if (lastError) {
+      window.alert(lastError);
       return;
     }
-    const row = pgCustomerToRecord(res.data.item);
-    cacheCustomersFromApi([res.data.item]);
     setCreateOpen(false);
     setDraft({ name: '', code: '', phone: '', address: '', creditLimit: '0' });
+    setCreateTarget(company);
     void reloadCustomers();
   };
 
@@ -372,9 +378,13 @@ export default function CustomersPage() {
         />
       </SectionCard>
 
-      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title={tx('مشتری جدید', 'New customer')}>
+      <Dialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={tx('مشتری جدید', 'New customer')}
+      >
         <div className="space-y-3">
-          <CompanyScopeNotice />
+          <CompanyCreatePicker value={createTarget} onChange={setCreateTarget} />
           <div>
             <Label>{tx('نام', 'Name')}</Label>
             <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
@@ -399,7 +409,7 @@ export default function CustomersPage() {
               onChange={(e) => setDraft({ ...draft, creditLimit: e.target.value })}
             />
           </div>
-          <Button className="w-full rounded-xl" onClick={saveCustomer}>
+          <Button className="w-full rounded-xl" disabled={busy} onClick={saveCustomer}>
             {tx('ثبت', 'Save')}
           </Button>
         </div>

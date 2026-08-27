@@ -103,6 +103,7 @@ export function SupplierUnallocatedPayments({ supplierId }: { supplierId: number
       </div>
 
       <CompactFormDialog
+        companyPicker={false}
         open={allocTxnId != null}
         onClose={() => setAllocTxnId(null)}
         title={tx('تخصیص پرداخت موجود', 'Allocate existing payment')}
@@ -168,3 +169,4 @@ export function SupplierUnallocatedPayments({ supplierId }: { supplierId: number
     </section>
   );
 }
+

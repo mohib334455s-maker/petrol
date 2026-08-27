@@ -108,17 +108,29 @@ export function JournalEntryPanel({
   const { company } = useCompanyStore();
   const action = journalActionDef(type);
 
-  const customers = useOpsStore((s) => s.customers);
-  const suppliers = useOpsStore((s) => s.suppliers);
-  const contracts = useOpsStore((s) => s.contracts);
-  const purchaseInvoices = useOpsStore((s) => s.purchaseInvoices);
-  const contractPayments = useOpsStore((s) => s.contractPayments);
-  const businessTransactions = useOpsStore((s) => s.businessTransactions);
-  const warehouses = useOpsStore((s) => s.warehouseEntities);
-  const partiesList = useOpsStore((s) => (s.lists.parties ?? []) as Array<Record<string, unknown>>);
-  const stockLots = useOpsStore((s) => s.stockLots);
-  const saleOrders = useOpsStore((s) => s.saleOrders);
-  const customerGoodsLots = useOpsStore((s) => s.customerGoodsLots);
+  const customers = useOpsStore((s) => (Array.isArray(s.customers) ? s.customers : [])) ?? [];
+  const suppliers = useOpsStore((s) => (Array.isArray(s.suppliers) ? s.suppliers : [])) ?? [];
+  const contracts = useOpsStore((s) => (Array.isArray(s.contracts) ? s.contracts : [])) ?? [];
+  const purchaseInvoices = useOpsStore((s) =>
+    Array.isArray(s.purchaseInvoices) ? s.purchaseInvoices : []
+  ) ?? [];
+  const contractPayments = useOpsStore((s) =>
+    Array.isArray(s.contractPayments) ? s.contractPayments : []
+  ) ?? [];
+  const businessTransactions = useOpsStore((s) =>
+    Array.isArray(s.businessTransactions) ? s.businessTransactions : []
+  ) ?? [];
+  const warehouses = useOpsStore((s) =>
+    Array.isArray(s.warehouseEntities) ? s.warehouseEntities : []
+  ) ?? [];
+  const partiesList = useOpsStore((s) =>
+    Array.isArray(s.lists?.parties) ? (s.lists.parties as Array<Record<string, unknown>>) : []
+  );
+  const stockLots = useOpsStore((s) => (Array.isArray(s.stockLots) ? s.stockLots : [])) ?? [];
+  const saleOrders = useOpsStore((s) => (Array.isArray(s.saleOrders) ? s.saleOrders : [])) ?? [];
+  const customerGoodsLots = useOpsStore((s) =>
+    Array.isArray(s.customerGoodsLots) ? s.customerGoodsLots : []
+  ) ?? [];
   const createBusinessTransaction = useOpsStore((s) => s.createBusinessTransaction);
   const cacheCustomersFromApi = useOpsStore((s) => s.cacheCustomersFromApi);
   const cacheSuppliersFromApi = useOpsStore((s) => s.cacheSuppliersFromApi);
@@ -129,7 +141,8 @@ export function JournalEntryPanel({
   const addExpenseEntry = useOpsStore((s) => s.addExpenseEntry);
   const resellFromCustomer = useOpsStore((s) => s.resellFromCustomer);
 
-  const enabledCodes = useCurrencyStore((s) => s.enabledCodes);
+  const enabledCodesRaw = useCurrencyStore((s) => s.enabledCodes);
+  const enabledCodes = Array.isArray(enabledCodesRaw) ? enabledCodesRaw : [];
 
   const [v, setV] = useState<JournalFormValues>(() => initialJournalValues(type));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -249,7 +262,7 @@ export function JournalEntryPanel({
       })),
     [locale]
   );
-  const unitOpts = MEASUREMENT_UNITS.map((u) => ({
+  const unitOpts = (MEASUREMENT_UNITS ?? []).map((u) => ({
     value: locale === 'en' ? u.en : u.fa,
     label: locale === 'en' ? u.en : u.fa,
   }));

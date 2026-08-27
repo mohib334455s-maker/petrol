@@ -213,6 +213,7 @@ export default function ShipmentsCmrPage() {
       </SectionCard>
 
       <CompactFormDialog
+        companyPicker={false}
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title={tx('محموله / CMR جدید', 'New shipment / CMR')}
@@ -332,3 +333,4 @@ export default function ShipmentsCmrPage() {
     </PageShell>
   );
 }
+

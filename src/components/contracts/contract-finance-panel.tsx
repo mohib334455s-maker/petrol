@@ -378,6 +378,7 @@ export function ContractFinancePanel({ contract }: { contract: ContractRecord })
       </section>
 
       <CompactFormDialog
+        companyPicker={false}
         open={invOpen}
         onClose={() => setInvOpen(false)}
         title={tx('بل تأمین‌کننده روی قرارداد', 'Supplier invoice on contract')}
@@ -418,6 +419,7 @@ export function ContractFinancePanel({ contract }: { contract: ContractRecord })
       />
 
       <CompactFormDialog
+        companyPicker={false}
         open={payOpen}
         onClose={() => setPayOpen(false)}
         title={tx('پرداخت تأمین‌کننده (تخصیص به قرارداد)', 'Supplier payment → contract')}
@@ -441,6 +443,7 @@ export function ContractFinancePanel({ contract }: { contract: ContractRecord })
       />
 
       <CompactFormDialog
+        companyPicker={false}
         open={advOpen}
         onClose={() => setAdvOpen(false)}
         title={tx('پیش‌پرداخت به تأمین‌کننده', 'Supplier advance')}
@@ -463,6 +466,7 @@ export function ContractFinancePanel({ contract }: { contract: ContractRecord })
       />
 
       <CompactFormDialog
+        companyPicker={false}
         open={expOpen}
         onClose={() => setExpOpen(false)}
         title={tx('مصرف قرارداد', 'Contract expense')}
@@ -500,3 +504,4 @@ export function ContractFinancePanel({ contract }: { contract: ContractRecord })
     </div>
   );
 }
+

@@ -216,6 +216,7 @@ export default function SalesOrdersPage() {
       </SectionCard>
 
       <CompactFormDialog
+        companyPicker={false}
         open={open}
         onClose={() => setOpen(false)}
         title={tx('فروش جدید', 'New sale')}
@@ -244,3 +245,4 @@ export default function SalesOrdersPage() {
     </PageShell>
   );
 }
+

@@ -655,6 +655,7 @@ export default function ContractDetailPage({
       </DetailPageShell>
 
       <CompactFormDialog
+        companyPicker={false}
         open={payOpen}
         onClose={() => setPayOpen(false)}
         title={tx('ثبت پرداخت قرارداد', 'Record contract payment')}
@@ -828,3 +829,4 @@ function WagonsTab({
     </div>
   );
 }
+

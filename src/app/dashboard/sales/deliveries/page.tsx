@@ -140,6 +140,7 @@ function SalesDeliveriesInner() {
       </Card>
 
       <CompactFormDialog
+        companyPicker={false}
         open={open}
         onClose={() => setOpen(false)}
         title={tx('بارگیری جدید', 'New delivery')}
@@ -187,3 +188,4 @@ export default function SalesDeliveriesPage() {
     </Suspense>
   );
 }
+

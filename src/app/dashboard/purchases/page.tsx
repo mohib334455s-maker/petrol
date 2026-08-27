@@ -241,6 +241,7 @@ export default function PurchaseOrdersPage() {
       </SectionCard>
 
       <CompactFormDialog
+        companyPicker={false}
         open={open}
         onClose={() => setOpen(false)}
         title={tx('خرید جدید', 'New purchase')}
@@ -280,3 +281,4 @@ export default function PurchaseOrdersPage() {
     </PageShell>
   );
 }
+

@@ -25,12 +25,20 @@ export function SettingsDetailShell({
         className
       )}
     >
-      <header className="flex flex-col gap-3 border-b border-[var(--border-subtle)] px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-        <div className="min-w-0">
+      <header className="flex flex-col gap-3 border-b border-[var(--border-subtle)] px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6 sm:px-5">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <h2 className="text-base font-semibold text-[var(--text-primary)]">{title}</h2>
-          {description ? <p className="mt-1 text-sm text-[var(--text-muted)]">{description}</p> : null}
+          {description ? (
+            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[var(--text-muted)]">
+              {description}
+            </p>
+          ) : null}
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? (
+          <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+            {actions}
+          </div>
+        ) : null}
       </header>
       <div className={cn('grid', navigation && 'lg:grid-cols-[14rem_minmax(0,1fr)]')}>
         {navigation ? (

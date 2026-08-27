@@ -43,8 +43,8 @@ export function canGrantBothCompanies(role?: string) {
 }
 
 /**
- * Create/edit forms: only Arya or Turkmen — never «both».
- * Locked to the active header company when user is viewing one company.
+ * Create/edit forms: Arya and Turkmen when user has access to both.
+ * Prefer CompanyCreatePicker («هر دو») for master-data creates.
  */
 export function recordCompanyOptions(
   filter: CompanyFilter,
@@ -53,9 +53,8 @@ export function recordCompanyOptions(
 ): Array<{ value: RecordCompany; label: string }> {
   if (access === 'arya') return [{ value: 'arya', label: labels.arya }];
   if (access === 'turkmen') return [{ value: 'turkmen', label: labels.turkmen }];
-  // Access both: while viewing one company, lock new records to that company
-  if (filter === 'arya') return [{ value: 'arya', label: labels.arya }];
-  if (filter === 'turkmen') return [{ value: 'turkmen', label: labels.turkmen }];
+  // Access both: always offer both companies (header filter no longer locks the field)
+  void filter;
   return [
     { value: 'arya', label: labels.arya },
     { value: 'turkmen', label: labels.turkmen },

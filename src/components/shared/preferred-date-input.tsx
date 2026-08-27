@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { useUiStore, useI18n } from '@/lib/i18n/store';
@@ -35,26 +35,15 @@ export function PreferredDateInput({
   required?: boolean;
 }) {
   const { tx } = useI18n();
-  const calendarType = useUiStore((s) => s.calendarType);
+  const calendarType = useUiStore((s) => s.calendarType) || 'jalali';
   const [open, setOpen] = useState(false);
-  const [input, setInput] = useState(() => ({
-    value,
-    calendarType,
-    text: value ? formatIsoAsPreferred(value, calendarType) : '',
-  }));
+  const [text, setText] = useState(() =>
+    value ? formatIsoAsPreferred(value, calendarType) : ''
+  );
 
-  if (input.value !== value || input.calendarType !== calendarType) {
-    setInput({
-      value,
-      calendarType,
-      text: value ? formatIsoAsPreferred(value, calendarType) : '',
-    });
-  }
-
-  const text = input.text;
-  const setText = (textValue: string) => {
-    setInput({ value, calendarType, text: textValue });
-  };
+  useEffect(() => {
+    setText(value ? formatIsoAsPreferred(value, calendarType) : '');
+  }, [value, calendarType]);
 
   const commit = (raw: string) => {
     const iso = normalizeDateQuery(raw);
@@ -71,7 +60,12 @@ export function PreferredDateInput({
     setText(value ? formatIsoAsPreferred(value, calendarType) : '');
   };
 
-  const dual = value ? formatDualDateLine(value, calendarType) : null;
+  let dual: ReturnType<typeof formatDualDateLine> | null = null;
+  try {
+    dual = value ? formatDualDateLine(value, calendarType) : null;
+  } catch {
+    dual = null;
+  }
 
   return (
     <div className="relative w-full">

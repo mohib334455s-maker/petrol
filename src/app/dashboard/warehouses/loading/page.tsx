@@ -189,6 +189,7 @@ export default function LoadingUnloadPage() {
       </Card>
 
       <CompactFormDialog
+        companyPicker={false}
         open={open != null}
         onClose={() => setOpen(null)}
         title={
@@ -223,3 +224,4 @@ export default function LoadingUnloadPage() {
     </div>
   );
 }
+

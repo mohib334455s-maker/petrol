@@ -32,7 +32,19 @@ export const useCurrencyStore = create<CurrencyState>()(
       setEnabled: (enabledCodes) => set({ enabledCodes }),
       isEnabled: (code) => get().enabledCodes.includes(code),
     }),
-    { name: 'erp-currencies-v1' }
+    {
+      name: 'erp-currencies-v1',
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<CurrencyState>;
+        const codes = Array.isArray(p.enabledCodes)
+          ? p.enabledCodes.filter((c): c is string => typeof c === 'string')
+          : [];
+        return {
+          ...current,
+          enabledCodes: codes.length ? codes : defaultEnabledCurrencyCodes(),
+        };
+      },
+    }
   )
 );
 

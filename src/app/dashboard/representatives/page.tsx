@@ -23,7 +23,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { matchesCompany, useCompanyStore } from '@/lib/company-store';
 import { emptyGoods, goodsValue, type RepresentativeRecord } from '@/lib/demo-data';
-import { CompanyScopeNotice } from '@/components/shared/company-scope-notice';
+import { CompanyCreatePicker, resolveCreateTargets, type CreateCompanyTarget } from '@/components/shared/company-create-picker';
 import { useOpsStore } from '@/lib/ops-store';
 import { useI18n } from '@/lib/i18n/store';
 import { balanceClass, cn, formatCurrency } from '@/lib/utils';
@@ -36,6 +36,7 @@ export default function RepresentativesPage() {
   const setRepresentatives = useOpsStore((s) => s.setRepresentatives);
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
+  const [createTarget, setCreateTarget] = useState<CreateCompanyTarget>(company);
   const [draft, setDraft] = useState({ name: '', code: '', region: '', phone: '' });
 
   const rows = useMemo(
@@ -296,22 +297,27 @@ export default function RepresentativesPage() {
             <Button
               onClick={() => {
                 if (!draft.name.trim()) return;
-                const id = allRows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
-                const row: RepresentativeRecord = {
-                  id,
-                  code: draft.code || `REP-${String(id).padStart(3, '0')}`,
-                  name: draft.name.trim(),
-                  phone: draft.phone,
-                  region: draft.region,
-                  cashBalance: 0,
-                  lastTxn: '-',
-                  goods: emptyGoods(),
-                  notes: '',
-                  company,
-                };
-                setRepresentatives([row, ...allRows]);
+                const targets = resolveCreateTargets(createTarget);
+                let nextId = allRows.reduce((m, r) => Math.max(m, r.id), 0);
+                const added: RepresentativeRecord[] = targets.map((companyKey) => {
+                  nextId += 1;
+                  return {
+                    id: nextId,
+                    code: draft.code || `REP-${String(nextId).padStart(3, '0')}`,
+                    name: draft.name.trim(),
+                    phone: draft.phone,
+                    region: draft.region,
+                    cashBalance: 0,
+                    lastTxn: '-',
+                    goods: emptyGoods(),
+                    notes: '',
+                    company: companyKey,
+                  };
+                });
+                setRepresentatives([...added, ...allRows]);
                 setCreateOpen(false);
                 setDraft({ name: '', code: '', region: '', phone: '' });
+                setCreateTarget(company);
               }}
             >
               {t('save')}
@@ -320,7 +326,7 @@ export default function RepresentativesPage() {
         }
       >
         <div className="grid gap-3">
-          <CompanyScopeNotice />
+          <CompanyCreatePicker value={createTarget} onChange={setCreateTarget} />
           <div>
             <Label>{t('name')} *</Label>
             <Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />

@@ -32,8 +32,8 @@ import Link from 'next/link';
 import { createSupplier, fetchSuppliers, archiveSupplier } from '@/lib/api/master-data-client';
 import { pgSupplierToRecord } from '@/lib/master-data-mappers';
 import { SERVER_UNAVAILABLE_MSG } from '@/lib/runtime-flags';
+import { CompanyCreatePicker, resolveCreateTargets, type CreateCompanyTarget } from '@/components/shared/company-create-picker';
 import { PageShell, SectionCard, TableToolbar } from '@/components/design-system';
-import { CompanyScopeNotice } from '@/components/shared/company-scope-notice';
 
 export default function SuppliersPage() {
   const { t } = useI18n();
@@ -45,6 +45,7 @@ export default function SuppliersPage() {
   const purchases = useOpsStore((s) => s.companyPurchases);
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
+  const [createTarget, setCreateTarget] = useState<CreateCompanyTarget>(company);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState({ name: '', code: '', country: '', phone: '' });
 
@@ -340,21 +341,29 @@ export default function SuppliersPage() {
               disabled={busy || !draft.name.trim()}
               onClick={async () => {
                 setBusy(true);
-                const res = await createSupplier({
-                  companyKey: company,
-                  name: draft.name.trim(),
-                  code: draft.code.trim() || undefined,
-                  country: draft.country || 'افغانستان',
-                  phone: draft.phone.trim(),
-                });
+                const targets = resolveCreateTargets(createTarget);
+                let lastError = '';
+                for (const companyKey of targets) {
+                  const res = await createSupplier({
+                    companyKey,
+                    name: draft.name.trim(),
+                    code: draft.code.trim() || undefined,
+                    country: draft.country || 'افغانستان',
+                    phone: draft.phone.trim(),
+                  });
+                  if (!res.ok) {
+                    lastError = res.error || SERVER_UNAVAILABLE_MSG;
+                    break;
+                  }
+                }
                 setBusy(false);
-                if (!res.ok) {
-                  window.alert(res.error || SERVER_UNAVAILABLE_MSG);
+                if (lastError) {
+                  window.alert(lastError);
                   return;
                 }
-                cacheSuppliersFromApi([res.data.item]);
                 setCreateOpen(false);
                 setDraft({ name: '', code: '', country: '', phone: '' });
+                setCreateTarget(company);
                 void reloadSuppliers();
               }}
             >
@@ -364,7 +373,7 @@ export default function SuppliersPage() {
         }
       >
         <div className="grid gap-3">
-          <CompanyScopeNotice />
+          <CompanyCreatePicker value={createTarget} onChange={setCreateTarget} />
           <div>
             <Label>{t('name')} *</Label>
             <Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />

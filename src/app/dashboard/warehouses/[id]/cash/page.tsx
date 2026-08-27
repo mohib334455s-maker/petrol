@@ -248,6 +248,7 @@ export default function StorageCashPage({
       </div>
 
       <CompactFormDialog
+        companyPicker={false}
         open={cashOpen}
         onClose={() => setCashOpen(false)}
         title={tx('ثبت حساب نقدی ذخیره', 'Storage cash entry')}
@@ -287,6 +288,7 @@ export default function StorageCashPage({
       />
 
       <CompactFormDialog
+        companyPicker={false}
         open={rentOpen}
         onClose={() => setRentOpen(false)}
         title={tx('شروع سنجش کرایه ذخیره', 'Start storage rent')}
@@ -387,3 +389,4 @@ export default function StorageCashPage({
     </div>
   );
 }
+
